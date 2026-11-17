@@ -25,7 +25,7 @@ ANY = "any"
 LINKS: dict[str, str | dict[str, str]] = {
     "shell/bashrc": {"linux": ".bashrc", "darwin": ".bashrc"},
     "shell/bash_profile": {"linux": ".bash_profile", "darwin": ".bash_profile"},
-    "shell/Microsoft.Powershell_profile.ps1": {
+    "shell/Microsoft.PowerShell_profile.ps1": {
         "win32": "Documents/PowerShell/Microsoft.PowerShell_profile.ps1"
     },
     "git/gitconfig": ".gitconfig",
