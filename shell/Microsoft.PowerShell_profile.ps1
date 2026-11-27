@@ -82,6 +82,43 @@ function Set-ClipboardHtml {
     }
 }
 
+function ConvertFrom-BoxTable {
+    # Rewrites box-drawn tables (as terminals such as Claude Code render Markdown tables, and as they land
+    # in the clipboard) back into Markdown pipe tables. A cell wrapped over several lines is joined with
+    # spaces. The first row becomes the header. Other text passes through unchanged.
+    param ([Parameter(Mandatory)] [AllowEmptyString()] [string]$Text)
+
+    $out = [System.Collections.Generic.List[string]]::new()
+    $rows = $null; $row = $null
+    function Add-Row { if ($row) { $rows.Add(@($row | ForEach-Object { (($_ -join ' ').Trim()) -replace '\|', '\|' })) } }
+    function Add-Table {
+        if (-not $rows -or -not $rows.Count) { return }
+        $out.Add('| ' + ($rows[0] -join ' | ') + ' |')
+        $out.Add('|' + ((1..$rows[0].Count | ForEach-Object { ' --- ' }) -join '|') + '|')
+        foreach ($r in ($rows | Select-Object -Skip 1)) { $out.Add('| ' + ($r -join ' | ') + ' |') }
+    }
+
+    foreach ($line in $Text -split '\r?\n') {
+        $t = $line.Trim()
+        if ($t -match '^[┌╭]') { $rows = [System.Collections.Generic.List[object]]::new(); $row = $null; continue }
+        if ($null -eq $rows) { $out.Add($line); continue }
+        if ($t -match '^[├└╰]') {
+            Add-Row; $row = $null
+            if ($t -match '^[└╰]') { Add-Table; $rows = $null }
+            continue
+        }
+        if ($t -match '^│') {
+            $cells = $t.Trim('│') -split '│'
+            if (-not $row) { $row = @(foreach ($c in $cells) { , [System.Collections.Generic.List[string]]::new() }) }
+            for ($i = 0; $i -lt [Math]::Min($cells.Count, $row.Count); $i++) {
+                if ($cells[$i].Trim()) { $row[$i].Add($cells[$i].Trim()) }
+            }
+        }
+    }
+    if ($rows) { Add-Row; Add-Table }  # unterminated table (partial copy): keep what was read
+    $out -join "`n"
+}
+
 function Copy-MarkdownAsHtml {
     # Copies Markdown to the clipboard as rich text, ready to paste into Teams or Outlook.
     # Source: a file (-Path, or piped Get-Item/Get-ChildItem) or piped text (e.g. `gcb | Copy-MarkdownAsHtml`).
@@ -111,7 +148,8 @@ function Copy-MarkdownAsHtml {
     }
     end {
         if ($PSCmdlet.ParameterSetName -ne 'Text') { return }
-        $md = $lines -join "`n"
+        # Text copied from a terminal may hold box-drawn tables; turn them back into Markdown tables.
+        $md = ConvertFrom-BoxTable ($lines -join "`n")
         ($md | ConvertFrom-Markdown).Html | Set-ClipboardHtml -PlainText $md.Trim()
     }
 }
