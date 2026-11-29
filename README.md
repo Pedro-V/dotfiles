@@ -7,6 +7,12 @@ Windows system tweaks (registry, debloat, scheduled tasks) live in [`windows/`](
 In case you want to make symlinks, the `link_maker.py` script automatically
 makes some of them.
 
+`~/.gitconfig` is generated instead of linked: `link_maker.py` writes it from `git/gitconfig` followed by the
+machine-only `~/.gitconfig.local`. Sandboxed agents such as Antigravity's terminal sandbox may read that exact path
+and nothing in this repository, so an `[include]` or a symlink here makes every git command fail. Re-run the script
+after editing either source. It refuses to overwrite a `~/.gitconfig` that `git config --global` changed: move that
+line into a source first, or pass `--overwrite-all` to drop it. Tests: `python -m unittest test_link_maker`.
+
 **WARNING:** Some configurations depend on the environment. For example, [my `vimrc`](editor/vim/vimrc)
 uses [`minpac`](https://github.com/k-takata/minpac) as package manager. This depends on having
 the source tree of `minpac` in the appropriate place. Sometimes I look for a more robust
