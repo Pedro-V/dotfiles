@@ -38,6 +38,14 @@ class Generated(unittest.TestCase):
         self.assertLess(text.index("editor = vim"), text.index("directory = C:/x"))  # local lines override
         self.assertEqual(self.run_one(), (True, ["current"]))
 
+    def test_unchanged_output_is_touched_so_the_startup_check_settles(self):
+        import os
+        self.run_one()
+        os.utime(self.dest, (0, 0))
+        self.assertEqual(self.run_one(), (True, ["current"]))
+        src = self.repo / "git" / "gitconfig"
+        self.assertGreaterEqual(self.dest.stat().st_mtime, src.stat().st_mtime)
+
     def test_missing_local_source_is_optional(self):
         self.assertEqual(self.run_one(), (True, ["generated"]))
 
@@ -62,6 +70,12 @@ class Generated(unittest.TestCase):
         self.assertEqual(self.run_one(dry_run=True), (True, ["would"]))
         self.assertEqual(self.run_one(overwrite_all=True), (True, ["backup", "generated"]))
         self.assertEqual(len(list(self.home.glob(".gitconfig.bak-*"))), 1)
+
+    def test_startup_run_never_prompts_over_a_foreign_file(self):
+        self.dest.write_text("[user]\n\tname = x\n", encoding="utf-8")
+        with mock.patch.object(lm, "prompt_overwrite", side_effect=AssertionError("prompted")):
+            self.assertEqual(self.run_one(interactive=False), (False, ["fail"]))
+        self.assertEqual(self.dest.read_text(encoding="utf-8"), "[user]\n\tname = x\n")
 
     def test_missing_repo_source_fails(self):
         (self.repo / "git" / "gitconfig").unlink()

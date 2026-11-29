@@ -90,6 +90,20 @@ export EDITOR=vim
 export VISUAL=vim
 
 # --------------------------------------------------------------------------------
+# generated dotfiles
+
+# Regenerate ~/.gitconfig (see the dotfiles README) when git/gitconfig or ~/.gitconfig.local is newer, so an edit
+# or a git pull takes effect without a manual rerun. Comparing dates is instant; Python runs only after a change.
+__dotfiles=$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")
+for __src in "$__dotfiles/git/gitconfig" "$HOME/.gitconfig.local"; do
+  if [[ -f $__src && $__src -nt $HOME/.gitconfig && -x $(command -v python3) ]]; then
+    python3 "$__dotfiles/link_maker.py" --generated-only --quiet
+    break
+  fi
+done
+unset __dotfiles __src
+
+# --------------------------------------------------------------------------------
 # PATH configs
 
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"

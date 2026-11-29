@@ -9,9 +9,11 @@ makes some of them.
 
 `~/.gitconfig` is generated instead of linked: `link_maker.py` writes it from `git/gitconfig` followed by the
 machine-only `~/.gitconfig.local`. Sandboxed agents such as Antigravity's terminal sandbox may read that exact path
-and nothing in this repository, so an `[include]` or a symlink here makes every git command fail. Re-run the script
-after editing either source. It refuses to overwrite a `~/.gitconfig` that `git config --global` changed: move that
-line into a source first, or pass `--overwrite-all` to drop it. Tests: `python -m unittest test_link_maker`.
+and nothing in this repository, so an `[include]` or a symlink here makes every git command fail. The PowerShell
+profile and `bashrc` regenerate it at shell start when either source is newer (`link_maker.py --generated-only`),
+so an edit or a pull takes effect in the next shell. It refuses to overwrite a `~/.gitconfig` that
+`git config --global` changed, and says so at the first shell start after a source changes: move that line into a
+source, then run `link_maker.py` (or pass `--overwrite-all` to drop it). Tests: `python -m unittest test_link_maker`.
 
 **WARNING:** Some configurations depend on the environment. For example, [my `vimrc`](editor/vim/vimrc)
 uses [`minpac`](https://github.com/k-takata/minpac) as package manager. This depends on having

@@ -187,6 +187,26 @@ function Copy-AsList {
 }
 
 
+# Generated dotfiles
+# ----------------------------------------------------------
+
+# Regenerate ~/.gitconfig (see the dotfiles README) when git/gitconfig or ~/.gitconfig.local is newer, so an edit
+# or a git pull takes effect without a manual rerun. Comparing dates takes milliseconds; Python runs only after a
+# change. The profile is a link into the dotfiles repository, which locates it.
+& {
+    $self = Get-Item -LiteralPath $PSCommandPath
+    $real = if ($self.LinkTarget) { $self.ResolveLinkTarget($true) } else { $self }
+    $repo = Split-Path (Split-Path $real.FullName)
+    $dest = Get-Item -LiteralPath (Join-Path $HOME '.gitconfig') -ErrorAction SilentlyContinue
+    $stale = foreach ($src in (Join-Path $repo 'git/gitconfig'), (Join-Path $HOME '.gitconfig.local')) {
+        $s = Get-Item -LiteralPath $src -ErrorAction SilentlyContinue
+        if ($s -and (-not $dest -or $s.LastWriteTimeUtc -gt $dest.LastWriteTimeUtc)) { $s }
+    }
+    if ($stale -and (Get-Command python -ErrorAction SilentlyContinue)) {
+        python (Join-Path $repo 'link_maker.py') --generated-only --quiet
+    }
+}
+
 # Aliases
 # ----------------------------------------------------------
 

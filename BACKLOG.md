@@ -1,9 +1,5 @@
 # Backlog
 
-- **Push the local commits.** The commits after `5716451` (profile synced with the live copy and `Copy-AsList`,
-  `link_maker.py` fixes, this backlog, box-table support in `Copy-MarkdownAsHtml`, the generated `~/.gitconfig`)
-  are local only. Gate: the user
-  approves the push.
 - **Add Pester tests for the profile's clipboard helpers.** `ConvertFrom-BoxTable`, `Expand-WrappedText` and the
   Markdown step of `Copy-MarkdownAsHtml` have no tests. They were checked only by hand. Cover wrapped cells, a `|`
   inside a cell, accents, text around the table and a copy that cuts the table off. Put the functions under test in a
