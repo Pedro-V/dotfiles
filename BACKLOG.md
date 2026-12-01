@@ -24,12 +24,9 @@
   or after 2026-12-31. Next: `wsl-compact.log` has a `compacted` line, not `FAILED` or a run of `skipped`.
   Gate: on or after 2027-01-02.
 - **Test `windows/apply.ps1` and `arch/apply.sh` on a fresh install.** Both ran only on this machine, where
-  everything was already in place; the `search`, `wsl` and `debloat` modules were not re-run on 2026-12-01.
+  everything was already in place; the `search`, `wsl` and `debloat` modules were not re-run on 2026-12-01, and the
+  `wsl` module's NAT step has only run where the network was already set.
   Gate: the next fresh Windows or Arch setup (or a throwaway VM).
-- **Silence WSL's NAT overlap warning.** WSL 3.0.5 warns on every start that its saved NAT range
-  (`172.17.144.0/20`) overlaps Docker's default. Docker now uses `10.200.0.0/24` (`arch/root/etc/docker/daemon.json`),
-  so it is cosmetic. Next: reset WSL's saved NAT network so it picks a range outside `172.17.0.0/16`.
-  Gate: the user approves (needs elevation); low priority.
 - **Revisit sparse VHDs when WSL drops "experimental".** On WSL 3.0.5, `--set-sparse` is still experimental, with
   open reports of host-space leaks ([#42179](https://github.com/microsoft/WSL/issues/42179)) and corruption when
   the host disk fills ([#41837](https://github.com/microsoft/WSL/issues/41837)). If both are fixed, sparse plus the
@@ -38,19 +35,11 @@
 - **Move games to a second SSD.** Games use about 195 GB of the 475 GB C: drive. The ANV15-51 has a free M.2 2280
   slot (PCIe Gen 3); 2 TB is safe, 4 TB is reported to work. Steam (Settings → Storage) and Battle.net can move
   installed games without re-downloading. Gate: the user buys a drive.
-- **Decide on unused installs and leftovers.** Heroes of the Storm (15.5 GB); the 1.2 GB of upstream clones in WSL
+- **Decide on leftovers.** The 1.2 GB of upstream clones in WSL
   `~/moodle-vpl-staging` (the setup is saved in `Pedro-V/moodle-vpl-staging`); the unmerged `feat/uploader-env-vars`
   branch of `comp0197` (main is 55 commits ahead); the stray Vim swap file `editor/vim/aux/.swp` in the WSL clone
   (2026-06-24, no file name). Gate: the user decides.
-- **Keep CI dependencies current automatically.** The first CI run warned that `actions/checkout@v4` and
-  `setup-python@v5` target the deprecated Node.js 20; they were bumped to v7 by hand. Next: add
-  `.github/dependabot.yml` with the `github-actions` ecosystem (weekly), and cap Pester below 6 in the workflow
-  (`-MaximumVersion 5.99`) so a major Pester release cannot break CI unannounced. Gate: none.
-- **Skip GUI configs in WSL.** On Linux, `link_maker.py` links `gui/i3` and VS Code's `User` files, so the Arch WSL
-  clone now has `~/.config/i3` and `~/.config/Code/User/*.json` links that nothing reads (VS Code in WSL uses the
-  Windows settings through Remote - WSL). Next: detect WSL (`/proc/sys/fs/binfmt_misc/WSLInterop` or `WSL_DISTRO_NAME`)
-  and skip GUI-only entries there, with a test; then remove those links in Arch. Gate: none; low priority.
-- **Test the health check's finding logic.** `windows/health-check.ps1` has no tests; its parsing (`Select-LinkFindings`,
-  log `FAILED` lines, task result codes) was checked only by hand on 2026-12-01. Next: Pester tests that load its
-  functions from the AST, as `tests/Profile.Tests.ps1` does, covering a `[would]` line, a crash with no `[fail]`
-  line, and clean output. Gate: none.
+- **Remove the GUI links in Arch.** `link_maker.py` now skips desktop-only entries in WSL, but the Arch clone still
+  has `~/.config/i3` and `~/.config/Code/User/{settings,keybindings,chatLanguageModels}.json` links from earlier runs.
+  Next: once the Arch clone has pulled the change, delete those links and confirm `python3 link_maker.py --dry-run`
+  shows them as `[skip]`. Gate: the change is pushed.
