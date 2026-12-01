@@ -75,7 +75,7 @@ function Invoke-Nvidia {
 function Invoke-StorageSense {
   Step "Storage Sense: run every $StorageSenseEveryDays days, empty Recycle Bin items older than $RecycleBinDays days"
   $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy'
-  New-Item -Path $key -Force | Out-Null
+  if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }  # -Force on an existing key deletes its values
   $values = [ordered]@{
     '01'   = 1                       # Storage Sense on
     '04'   = 1                       # delete temporary files apps don't use
