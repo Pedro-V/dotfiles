@@ -6,11 +6,6 @@
   `~/.gitconfig` still needs its own lines (paths, `safe.directory`, `sshCommand`) moved into
   `~/.gitconfig.local` first; compare `git config --global --includes --list` before and after. This includes
   the WSL Arch clone (`.bashrc`, `.bash_profile`). Gate: the next session on that machine.
-- **Make the Windows profile stub portable across PCs.** The stub holds the absolute path
-  `C:\Users\minga\repos\dotfiles\...` and lives in OneDrive, which syncs it to every Windows PC on the account. A PC
-  whose clone is elsewhere would rewrite it, and the two PCs would fight over it through OneDrive. Next: when the
-  repository is under the home folder, have `link_maker.py` write `. (Join-Path $HOME 'repos\dotfiles\shell\...')`,
-  add a test, and regenerate. Gate: none; do it before a second Windows PC runs `link_maker.py`.
 - **Run the tests in CI.** `python -m unittest test_link_maker` and `Invoke-Pester tests` run only by hand. Next: a
   GitHub Actions workflow running both on `windows-latest`, plus the unittest on `ubuntu-latest`, on every push.
   Gate: none.

@@ -19,7 +19,9 @@ source, then run `link_maker.py` (or pass `--overwrite-all` to drop it). A `~/.g
 
 On Windows the PowerShell profile is a stub too: `link_maker.py` writes a one-line `Microsoft.PowerShell_profile.ps1`
 into the real Documents folder (read from the registry, often inside OneDrive, which does not sync symlinks reliably)
-that dot-sources `shell/Microsoft.PowerShell_profile.ps1` from this repository. The stub is written only by a manual
+that dot-sources `shell/Microsoft.PowerShell_profile.ps1` from this repository. When the clone is inside the home
+folder, the stub names it relative to `$HOME`, so PCs that share the stub through OneDrive write the same file as long
+as each keeps its clone at the same place (`~\repos\dotfiles`). The stub is written only by a manual
 `link_maker.py` run, never at shell start. VS Code's `settings.json`, `keybindings.json` and `chatLanguageModels.json`
 are linked file by file, because its `User` folder also holds VS Code's own state.
 

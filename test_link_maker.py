@@ -166,6 +166,25 @@ class ProfileStub(Fixture):
         self.assertIn("o''brien", expected)
         self.assertEqual(body, ". '" + expected + "'")
 
+    def test_repository_inside_home_is_dot_sourced_relative_to_home(self):
+        with mock.patch.object(lm, "HOME_DIR", self.repo.parent):
+            body = lm.render(self.spec).splitlines()[2]
+        self.assertEqual(body, r". (Join-Path $HOME 'repo\shell\Microsoft.PowerShell_profile.ps1')")
+
+    def test_relative_stub_is_the_same_for_every_home(self):
+        bodies = set()
+        for home in (pathlib.Path("C:/Users/a"), pathlib.Path("D:/Profiles/b")):
+            with mock.patch.object(lm, "HOME_DIR", home), \
+                    mock.patch.object(lm, "REPO_DIR", home / "repos" / "dotfiles"):
+                bodies.add(lm.render(self.spec))
+        self.assertEqual(len(bodies), 1)
+
+    def test_single_quotes_in_a_relative_path_are_doubled(self):
+        with mock.patch.object(lm, "HOME_DIR", self.repo.parent), \
+                mock.patch.object(lm, "REPO_DIR", self.repo.parent / "o'brien"):
+            body = lm.render(self.spec).splitlines()[2]
+        self.assertEqual(body, r". (Join-Path $HOME 'o''brien\shell\Microsoft.PowerShell_profile.ps1')")
+
     def test_old_profile_is_backed_up_with_overwrite_all(self):
         self.dest.parent.mkdir(parents=True)
         self.dest.write_text("# my old profile\n", encoding="utf-8")

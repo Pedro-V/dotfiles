@@ -56,7 +56,9 @@ class Generated:
     """A file written by link_maker instead of linked. By default its body is `sources` concatenated in order;
     a source starting with "~/" is in the home directory (optional, for machine-only lines), any other is in
     this repository. With `stub` set, the body is one line that dot-sources the single repository source in
-    `sources` by absolute path. `startup` entries are also refreshed by --generated-only."""
+    `sources`: relative to $HOME when the repository is inside the home folder, so every PC that keeps its clone
+    at the same place there writes the same stub, else by absolute path. `startup` entries are also refreshed
+    by --generated-only."""
 
     sources: tuple[str, ...]
     stub: bool = False
@@ -321,8 +323,12 @@ def render(spec: Generated | tuple[str, ...]) -> str:
     spec = as_generated(spec)
     sources = spec.sources
     if spec.stub:
-        target = str(REPO_DIR / sources[0]).replace("'", "''")
-        body = f". '{target}'\n"
+        target = REPO_DIR / sources[0]
+        try:
+            relative = "\\".join(target.relative_to(HOME_DIR).parts).replace("'", "''")
+            body = f". (Join-Path $HOME '{relative}')\n"
+        except ValueError:
+            body = ". '" + str(target).replace("'", "''") + "'\n"
     else:
         parts = []
         for source in sources:
