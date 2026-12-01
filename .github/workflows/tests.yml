@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install Pester 5
-        run: Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck
+        run: Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99 -Scope CurrentUser -Force -SkipPublisherCheck
       - name: Invoke-Pester
         run: |
           $config = New-PesterConfiguration
