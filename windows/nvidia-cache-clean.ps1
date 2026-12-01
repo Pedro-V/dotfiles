@@ -5,12 +5,22 @@
 # been downloaded but not installed yet. Packages whose version cannot be read are left alone.
 # Channels: grd = Game Ready, crd = Studio.
 # Run standalone (add -WhatIf to preview), or let apply.ps1 register it as a weekly scheduled task.
+# Log: %LOCALAPPDATA%\dotfiles\logs\nvidia-cache-clean.log (not written for -WhatIf runs).
 # NOTE: ASCII-only on purpose so it parses under Windows PowerShell 5.1 (used by scheduled tasks).
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
   [string]$Root = "$env:ProgramData\NVIDIA Corporation\NVIDIA App\UpdateFramework\ota-artifacts",
   [version]$InstalledVersion
 )
+
+$LogDir = Join-Path $env:LOCALAPPDATA 'dotfiles\logs'
+$Log = Join-Path $LogDir 'nvidia-cache-clean.log'
+function Write-Log([string]$Message) {
+  Write-Host $Message
+  if ($WhatIfPreference) { return }
+  New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+  Add-Content -LiteralPath $Log -Value ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Message.Trim())
+}
 
 function Get-InstalledDriverVersion {
   $keys = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
@@ -42,9 +52,9 @@ function Get-DirBytes([string]$Path) {
   if ($sum) { return [int64]$sum } else { return 0 }
 }
 
-if (-not (Test-Path -LiteralPath $Root)) { Write-Host 'No NVIDIA ota-artifacts folder - nothing to do.'; return }
+if (-not (Test-Path -LiteralPath $Root)) { Write-Log 'No NVIDIA ota-artifacts folder - nothing to do.'; return }
 if (-not $InstalledVersion) { $InstalledVersion = Get-InstalledDriverVersion }
-if (-not $InstalledVersion) { Write-Warning 'Installed NVIDIA driver version not found - nothing deleted.'; return }
+if (-not $InstalledVersion) { Write-Log 'FAILED: installed NVIDIA driver version not found - nothing deleted.'; exit 1 }
 Write-Host "Installed driver: $InstalledVersion"
 
 $freed = [int64]0
@@ -61,19 +71,19 @@ foreach ($channel in 'grd', 'crd') {
     $version = Get-PackageVersion $packageDir $unpackedDir
     $bytes = (Get-DirBytes $packageDir) + (Get-DirBytes $unpackedDir)
     $label = '{0}\{1} ({2}, {3:N2} GB)' -f $channel, $id, $(if ($version) { $version } else { 'version unknown' }), ($bytes / 1GB)
-    if (-not $version) { Write-Host "  keep    $label"; continue }
-    if ([version]$version -gt $InstalledVersion) { Write-Host "  keep    $label - newer than installed"; continue }
+    if (-not $version) { Write-Log "  keep    $label"; continue }
+    if ([version]$version -gt $InstalledVersion) { Write-Log "  keep    $label - newer than installed"; continue }
     if ($PSCmdlet.ShouldProcess($label, 'Delete')) {
       foreach ($dir in $packageDir, $unpackedDir) {
         if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -EA SilentlyContinue }
       }
       if ((Test-Path -LiteralPath $packageDir) -or (Test-Path -LiteralPath $unpackedDir)) {
-        Write-Warning "could not fully delete $label"
+        Write-Log "  FAILED to fully delete $label"
       } else {
-        Write-Host "  deleted $label"
+        Write-Log "  deleted $label"
         $freed += $bytes
       }
     }
   }
 }
-Write-Host ('NVIDIA driver packages: freed {0:N2} GB' -f ($freed / 1GB))
+Write-Log ('installed driver {0}; freed {1:N2} GB' -f $InstalledVersion, ($freed / 1GB))

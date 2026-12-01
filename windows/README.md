@@ -11,7 +11,7 @@ powershell -ExecutionPolicy Bypass -File .\apply.ps1          # elevated — run
 ```
 Every module is idempotent (safe to re-run). Some changes (WSL, search) fully apply after a reboot.
 
-**Note:** the `nvidia` module's scheduled task embeds this checkout's absolute path. If you move the repo, re-run `.\apply.ps1 -Modules nvidia` to re-point it.
+**Note:** the `nvidia` and `wsl-compact` scheduled tasks embed this checkout's absolute path. If you move the repo, re-run `.\apply.ps1 -Modules nvidia,wsl-compact` to re-point them.
 
 ## Modules (`apply.ps1`)
 | Module | What it does | Portable? |
@@ -20,14 +20,21 @@ Every module is idempotent (safe to re-run). Some changes (WSL, search) fully ap
 | `wsl` | Writes `~/.wslconfig` — caps WSL2 RAM (`6GB`) + auto memory-reclaim | ✅ any machine w/ WSL |
 | `debloat` | Removes **and deprovisions** a list of Store bloat apps (Xbox app, Phone Link, Office nag, Get Help, Bing News/Weather, Solitaire, Clipchamp, Feedback Hub, Quick Assist) | ✅ list is editable |
 | `nvidia` | Deletes NVIDIA App driver downloads (about 4 GB per driver) once that driver or a newer one is installed, now **and** weekly | ✅ if NVIDIA present |
+| `storage-sense` | Turns Storage Sense on, runs it weekly and empties Recycle Bin items older than 30 days (by default it only runs when the disk is nearly full) | ✅ any Win11 |
+| `wsl-compact` | Schedules `wsl-compact.ps1`: compacts the distro's disk file every 30 days, skipping days when a distro is running | ✅ WSL 3.0+ (`wsl --manage --compact`) |
+| `firefox` | Installs `firefox-user.js` as `user.js` in the default profile: caps site storage at 10 GB, 2 GB per site. Sites granted persistent storage are exempt; block that permission per site (`Ctrl+I` → Permissions) | ✅ if Firefox present |
 
 Edit the config block at the top of `apply.ps1` (`$WslMemory`, `$DebloatAppx`, …) to taste.
+
+Scheduled tasks log what they delete, compact, skip or fail to `%LOCALAPPDATA%\dotfiles\logs\` (`nvidia-cache-clean.log`, `wsl-compact.log`).
 
 ## Files
 | File | |
 |---|---|
 | `apply.ps1` | Master orchestrator (modular, idempotent, elevated) |
 | `nvidia-cache-clean.ps1` | Standalone NVIDIA driver-download cleaner (also run by the weekly task; `-WhatIf` previews) |
+| `wsl-compact.ps1` | WSL disk compaction (run by the `WslCompact` task; `-Force` ignores the 30-day interval) |
+| `firefox-user.js` | Firefox prefs installed by the `firefox` module |
 | `search-no-web-results.reg` | The search registry keys (imported by the `search` module) |
 | `revert.reg` | Undo the search tweak → stock Windows search |
 
