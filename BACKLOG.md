@@ -18,14 +18,16 @@
 - **Confirm the first weekly maintenance runs.** Next: in Arch, `journalctl -u fstrim -u paccache -u docker-image-prune
   --since 2026-12-07` shows one successful run each; `%LOCALAPPDATA%\dotfiles\logs\nvidia-cache-clean.log` has a
   2026-12-06 line; Settings → System → Storage → Storage Sense shows "Every week" (set through the registry only).
-  `DotfilesHealthCheck` has a second check in `health-check.log` (first one ran by hand on 2026-12-01).
+  `DotfilesHealthCheck` has a second check in `health-check.log` (first one ran by hand on 2026-12-01), its first
+  with the WSL NAT check: an `ok` line, or findings with no `wsl nat:` line and no `FAILED`.
   Gate: on or after 2026-12-08.
 - **Confirm the first scheduled WSL compaction.** `WslCompact` last compacted on 2026-12-01, so the next is due on
   or after 2026-12-31. Next: `wsl-compact.log` has a `compacted` line, not `FAILED` or a run of `skipped`.
   Gate: on or after 2027-01-02.
 - **Test `windows/apply.ps1` and `arch/apply.sh` on a fresh install.** Both ran only on this machine, where
   everything was already in place; the `search`, `wsl` and `debloat` modules were not re-run on 2026-12-01, and the
-  `wsl` module's NAT step has only run where the network was already set.
+  `wsl` module's NAT step has only run where the network was already set, and not since its `hnsdiag` parsing moved
+  into `Select-StaleWslNetwork` (covered by Pester tests on real `hnsdiag` output).
   Gate: the next fresh Windows or Arch setup (or a throwaway VM).
 - **Revisit sparse VHDs when WSL drops "experimental".** On WSL 3.0.5, `--set-sparse` is still experimental, with
   open reports of host-space leaks ([#42179](https://github.com/microsoft/WSL/issues/42179)) and corruption when
