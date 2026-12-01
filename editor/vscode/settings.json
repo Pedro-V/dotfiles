@@ -12,7 +12,7 @@
         "-workbench.action.quickOpen"
     ],
     "terminal.integrated.enableMultiLinePasteWarning": "never",
-    "workbench.colorTheme": "Default Dark Modern",
+    "workbench.colorTheme": "Dark Modern",
     "workbench.startupEditor": "none",
 
     // ------------------------------------------------------------------------
@@ -50,5 +50,8 @@
         "plaintext": false,
         "markdown": false,
         "scminput": false
+    },
+    "workbench.editorAssociations": {
+        "*.md": "vscode.markdown.editor"
     }
 }
