@@ -1,0 +1,135 @@
+# Weekly health check: alerts with a desktop message when the dotfiles links drift or a maintenance task fails.
+# Checks: link_maker.py --dry-run, FAILED lines in the task logs, the NvidiaCacheClean and WslCompact task results,
+# and failed systemd units in the Arch distro (only when it is already running; it is never started).
+# apply.ps1 registers this to run daily; a check runs when 7 days have passed since the last completed one.
+# Log: %LOCALAPPDATA%\dotfiles\logs\health-check.log (one line per finding, or one ok line).
+# -Force ignores the interval. -NoNotify prints and logs the findings without showing a message box.
+# NOTE: ASCII-only on purpose so it parses under Windows PowerShell 5.1 (used by scheduled tasks).
+param(
+  [int]$IntervalDays = 7,
+  [string]$Distro = 'archlinux',
+  [switch]$Force,
+  [switch]$NoNotify
+)
+$ErrorActionPreference = 'Stop'
+
+$Repo     = Split-Path -Parent $PSScriptRoot
+$LogDir   = Join-Path $env:LOCALAPPDATA 'dotfiles\logs'
+$StateDir = Join-Path $env:LOCALAPPDATA 'dotfiles\state'
+$Log      = Join-Path $LogDir 'health-check.log'
+$Stamp    = Join-Path $StateDir 'health-check.txt'
+New-Item -ItemType Directory -Force -Path $LogDir, $StateDir | Out-Null
+
+function Write-Log([string]$Message) {
+  $line = '{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Message
+  Write-Host $line
+  Add-Content -LiteralPath $Log -Value $line
+}
+function Get-RunningDistros {
+  # stdout only: a warning on stderr must not count as a running distro.
+  $ErrorActionPreference = 'Continue'
+  $env:WSL_UTF8 = '1'
+  @(& wsl.exe --list --running --quiet 2>$null | ForEach-Object { ("$_" -replace "`0", '').Trim() } | Where-Object { $_ })
+}
+function Test-ConsoleSession {
+  # `query session` marks the current session with '>'. A box sent to a disconnected session is lost.
+  $lines = @(& query.exe session 2>$null | ForEach-Object { "$_" })
+  [bool]($lines | Where-Object { $_ -match '^\s*>' -and $_ -match 'console' })
+}
+
+function Get-LinkFindings {
+  $python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $python) {
+    $python = Get-Command py -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  }
+  if (-not $python) { return @('links: python not found, link_maker.py could not run') }
+  # Redirected stderr becomes error records in Windows PowerShell 5.1, so 'Stop' must not apply here.
+  $ErrorActionPreference = 'Continue'
+  $out = & $python.Source (Join-Path $Repo 'link_maker.py') --dry-run --color never 2>&1 | ForEach-Object { "$_" }
+  @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\[(would|fail)\]' } |
+    ForEach-Object { "links: $_" })
+}
+
+function Get-LogFindings([datetime]$Since) {
+  $dir = Join-Path $env:LOCALAPPDATA 'dotfiles\logs'
+  $found = @()
+  foreach ($file in Get-ChildItem -LiteralPath $dir -Filter '*.log' -File | Where-Object { $_.Name -ne 'health-check.log' }) {
+    foreach ($line in Get-Content -LiteralPath $file.FullName) {
+      if ($line -notmatch '^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+(.*FAILED.*)$') { continue }
+      $when = [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+      if ($when -gt $Since) { $found += "log $($file.Name): $($Matches[1]) $($Matches[2].Trim())" }
+    }
+  }
+  $found
+}
+
+function Get-TaskFindings {
+  $found = @()
+  foreach ($name in 'NvidiaCacheClean', 'WslCompact') {
+    $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+    if (-not $task) { $found += "task ${name}: not registered"; continue }
+    $code = (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult
+    # 267011 (0x41303): has not yet run. 267009 (0x41301): running now.
+    if ($code -ne 0 -and $code -ne 267011 -and $code -ne 267009) {
+      $found += ('task {0}: last result 0x{1:X} ({1})' -f $name, [uint32]$code)
+    }
+  }
+  $found
+}
+
+function Get-ArchFindings {
+  if ((Get-RunningDistros) -notcontains $Distro) { Write-Log 'arch: skipped, not running'; return @() }
+  $ErrorActionPreference = 'Continue'
+  $env:WSL_UTF8 = '1'
+  $out = (& wsl.exe -d $Distro -- systemctl --failed --plain --no-legend 2>&1 | ForEach-Object { "$_" } | Out-String) -replace "`0", ''
+  if ($LASTEXITCODE -ne 0) { return @("arch: systemctl --failed exited ${LASTEXITCODE}: $($out.Trim())") }
+  @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { "arch: failed unit $_" })
+}
+
+function Limit-Text([string]$Text, [int]$Max = 240) {
+  if ($Text.Length -gt $Max) { $Text.Substring(0, $Max - 3) + '...' } else { $Text }
+}
+function ConvertTo-Ascii([string]$Text) { $Text -replace '[^\x20-\x7E\r\n]', '?' }
+
+function Send-Message([string[]]$Findings) {
+  $shown = @($Findings | Select-Object -First 8 | ForEach-Object { Limit-Text $_ })
+  $text = @("dotfiles health check: $($Findings.Count) finding(s)") + $shown
+  if ($Findings.Count -gt $shown.Count) { $text += "... and $($Findings.Count - $shown.Count) more" }
+  $text += "Full list: $Log"
+  $file = Join-Path $env:TEMP 'dotfiles-health-check-msg.txt'
+  Set-Content -LiteralPath $file -Value (ConvertTo-Ascii ($text -join "`r`n")) -Encoding ASCII
+  try {
+    $ErrorActionPreference = 'Continue'
+    cmd.exe /c "msg.exe $env:USERNAME /TIME:43200 < `"$file`"" 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "msg.exe exited $LASTEXITCODE" }
+  } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+}
+
+try {
+  $last = $null
+  if (Test-Path -LiteralPath $Stamp) {
+    $last = [datetime]::Parse((Get-Content -LiteralPath $Stamp -Raw).Trim(), [Globalization.CultureInfo]::InvariantCulture)
+  }
+  if (-not $Force -and $last -and ((Get-Date) - $last -lt [TimeSpan]::FromDays($IntervalDays))) { exit 0 }
+  $since = if ($last) { $last } else { (Get-Date).AddDays(-$IntervalDays) }
+
+  $findings = @()
+  $findings += Get-LinkFindings
+  $findings += Get-LogFindings $since
+  $findings += Get-TaskFindings
+  $findings += Get-ArchFindings
+
+  if ($findings.Count -eq 0) {
+    Write-Log 'ok: no findings'
+  } else {
+    foreach ($f in $findings) { Write-Log "finding: $f" }
+    if (-not $NoNotify) {
+      if (-not (Test-ConsoleSession)) { Write-Log 'deferred: session not on console'; exit 0 }
+      Send-Message $findings
+    }
+  }
+  Set-Content -LiteralPath $Stamp -Value (Get-Date).ToString('o', [Globalization.CultureInfo]::InvariantCulture)
+} catch {
+  Write-Log "FAILED: $($_.Exception.Message)"
+  exit 1
+}

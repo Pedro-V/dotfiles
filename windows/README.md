@@ -11,7 +11,7 @@ powershell -ExecutionPolicy Bypass -File .\apply.ps1          # elevated — run
 ```
 Every module is idempotent (safe to re-run). Some changes (WSL, search) fully apply after a reboot.
 
-**Note:** the `nvidia` and `wsl-compact` scheduled tasks embed this checkout's absolute path. If you move the repo, re-run `.\apply.ps1 -Modules nvidia,wsl-compact` to re-point them.
+**Note:** the `nvidia`, `wsl-compact` and `health-check` scheduled tasks embed this checkout's absolute path. If you move the repo, re-run `.\apply.ps1 -Modules nvidia,wsl-compact,health-check` to re-point them.
 
 ## Modules (`apply.ps1`)
 | Module | What it does | Portable? |
@@ -22,11 +22,12 @@ Every module is idempotent (safe to re-run). Some changes (WSL, search) fully ap
 | `nvidia` | Deletes NVIDIA App driver downloads (about 4 GB per driver) once that driver or a newer one is installed, now **and** weekly | ✅ if NVIDIA present |
 | `storage-sense` | Turns Storage Sense on, runs it weekly and empties Recycle Bin items older than 30 days (by default it only runs when the disk is nearly full) | ✅ any Win11 |
 | `wsl-compact` | Schedules `wsl-compact.ps1`: compacts the distro's disk file every 30 days, skipping days when a distro is running | ✅ WSL 3.0+ (`wsl --manage --compact`) |
+| `health-check` | Schedules `health-check.ps1`: weekly check that shows a desktop message when dotfiles links drift (`link_maker.py --dry-run`), a task log has a new `FAILED` line, the `NvidiaCacheClean` or `WslCompact` task last failed, or the running Arch distro has failed systemd units | ✅ any Win11 |
 | `firefox` | Installs `firefox-user.js` as `user.js` in the default profile: caps site storage at 10 GB, 2 GB per site. Sites granted persistent storage are exempt; block that permission per site (`Ctrl+I` → Permissions) | ✅ if Firefox present |
 
 Edit the config block at the top of `apply.ps1` (`$WslMemory`, `$DebloatAppx`, …) to taste.
 
-Scheduled tasks log what they delete, compact, skip or fail to `%LOCALAPPDATA%\dotfiles\logs\` (`nvidia-cache-clean.log`, `wsl-compact.log`).
+Scheduled tasks log what they delete, compact, skip or fail to `%LOCALAPPDATA%\dotfiles\logs\` (`nvidia-cache-clean.log`, `wsl-compact.log`, `health-check.log`).
 
 ## Files
 | File | |
@@ -34,6 +35,7 @@ Scheduled tasks log what they delete, compact, skip or fail to `%LOCALAPPDATA%\d
 | `apply.ps1` | Master orchestrator (modular, idempotent, elevated) |
 | `nvidia-cache-clean.ps1` | Standalone NVIDIA driver-download cleaner (also run by the weekly task; `-WhatIf` previews) |
 | `wsl-compact.ps1` | WSL disk compaction (run by the `WslCompact` task; `-Force` ignores the 30-day interval) |
+| `health-check.ps1` | Weekly health check (run daily by the `DotfilesHealthCheck` task; `-Force` ignores the 7-day interval, `-NoNotify` shows no message) |
 | `firefox-user.js` | Firefox prefs installed by the `firefox` module |
 | `search-no-web-results.reg` | The search registry keys (imported by the `search` module) |
 | `revert.reg` | Undo the search tweak → stock Windows search |

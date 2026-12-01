@@ -6,8 +6,8 @@
   Every module is idempotent and safe to re-run.
 #>
 param(
-  [ValidateSet('search','wsl','debloat','nvidia','storage-sense','wsl-compact','firefox')]
-  [string[]]$Modules = @('search','wsl','debloat','nvidia','storage-sense','wsl-compact','firefox')
+  [ValidateSet('search','wsl','debloat','nvidia','storage-sense','wsl-compact','health-check','firefox')]
+  [string[]]$Modules = @('search','wsl','debloat','nvidia','storage-sense','wsl-compact','health-check','firefox')
 )
 
 # ============ EDITABLE CONFIG ============
@@ -105,6 +105,19 @@ function Invoke-WslCompact {
   } catch { Write-Host "  (couldn't register scheduled task: $($_.Exception.Message))" }
 }
 
+function Invoke-HealthCheck {
+  Step 'Health check: weekly check of dotfiles links and maintenance tasks'
+  $act = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$here\health-check.ps1`""
+  $trg = New-ScheduledTaskTrigger -Daily -At 1:30pm
+  $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew
+  # Runs as the logged-on user without elevation: msg.exe reaches that user's session and wsl.exe sees their distros.
+  $usr = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+  try {
+    Register-ScheduledTask -TaskName 'DotfilesHealthCheck' -Action $act -Trigger $trg -Settings $set -Principal $usr -Force -EA Stop | Out-Null
+    Write-Host "  scheduled daily check 'DotfilesHealthCheck' (checks and alerts when 7 days have passed since the last check)"
+  } catch { Write-Host "  (couldn't register scheduled task: $($_.Exception.Message))" }
+}
+
 function Invoke-Firefox {
   Step 'Firefox: install user.js into the default profile'
   $ini = Join-Path $env:APPDATA 'Mozilla\Firefox\profiles.ini'
@@ -136,6 +149,7 @@ if($Modules -contains 'debloat'){       Invoke-Debloat }
 if($Modules -contains 'nvidia'){        Invoke-Nvidia }
 if($Modules -contains 'storage-sense'){ Invoke-StorageSense }
 if($Modules -contains 'wsl-compact'){   Invoke-WslCompact }
+if($Modules -contains 'health-check'){  Invoke-HealthCheck }
 if($Modules -contains 'firefox'){       Invoke-Firefox }
 
 Write-Host "`nBaseline applied. Some changes (WSL, search) take full effect after a reboot." -ForegroundColor Green
