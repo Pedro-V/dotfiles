@@ -29,20 +29,22 @@ function Expand-WrappedText {
     )
 
     begin {
-        $pattern = '(?<!\r?\n)\r?\n(?!\r?\n|\d+\.|\s*[-*•])\s*'
+        # Line breaks are normalized to LF first: with CRLF, a lookbehind for '\r?\n' can match the LF of a
+        # blank line's CRLF and swallow the paragraph break.
+        $pattern = '(?<!\n)\n(?!\n|\d+\.|\s*[-*•])\s*'
         $lines = [System.Collections.Generic.List[string]]::new()
     }
 
     process {
         if ($PSCmdlet.ParameterSetName -eq 'Path') {
-            ([string](Get-Content -LiteralPath $Path -Raw) -replace $pattern, ' ').TrimEnd()
+            ([string](Get-Content -LiteralPath $Path -Raw) -replace '\r\n', "`n" -replace $pattern, ' ').TrimEnd()
         } else {
             $lines.AddRange($Text)
         }
     }
 
     end {
-        if ($lines.Count) { (($lines -join "`n") -replace $pattern, ' ').TrimEnd() }
+        if ($lines.Count) { (($lines -join "`n") -replace '\r\n', "`n" -replace $pattern, ' ').TrimEnd() }
     }
 }
 
@@ -95,7 +97,8 @@ function ConvertFrom-BoxTable {
         if (-not $rows -or -not $rows.Count) { return }
         $out.Add('| ' + ($rows[0] -join ' | ') + ' |')
         $out.Add('|' + ((1..$rows[0].Count | ForEach-Object { ' --- ' }) -join '|') + '|')
-        foreach ($r in ($rows | Select-Object -Skip 1)) { $out.Add('| ' + ($r -join ' | ') + ' |') }
+        # Index, not the pipeline: piping a single remaining row would unroll it into its cells.
+        for ($i = 1; $i -lt $rows.Count; $i++) { $out.Add('| ' + ($rows[$i] -join ' | ') + ' |') }
     }
 
     foreach ($line in $Text -split '\r?\n') {
@@ -192,14 +195,15 @@ function Copy-AsList {
 
 # Regenerate ~/.gitconfig (see the dotfiles README) when git/gitconfig or ~/.gitconfig.local is newer, so an edit
 # or a git pull takes effect without a manual rerun. Comparing dates takes milliseconds; Python runs only after a
-# change. The profile is a link into the dotfiles repository, which locates it.
+# change. This file is linked to, or dot-sourced by a stub (Windows), from the dotfiles repository, so its own path
+# locates the repository.
 & {
     $self = Get-Item -LiteralPath $PSCommandPath
     $real = if ($self.LinkTarget) { $self.ResolveLinkTarget($true) } else { $self }
     $repo = Split-Path (Split-Path $real.FullName)
-    $dest = Get-Item -LiteralPath (Join-Path $HOME '.gitconfig') -ErrorAction SilentlyContinue
+    $dest = Get-Item -LiteralPath (Join-Path $HOME '.gitconfig') -ErrorAction Ignore
     $stale = foreach ($src in (Join-Path $repo 'git/gitconfig'), (Join-Path $HOME '.gitconfig.local')) {
-        $s = Get-Item -LiteralPath $src -ErrorAction SilentlyContinue
+        $s = Get-Item -LiteralPath $src -ErrorAction Ignore
         if ($s -and (-not $dest -or $s.LastWriteTimeUtc -gt $dest.LastWriteTimeUtc)) { $s }
     }
     if ($stale -and (Get-Command python -ErrorAction SilentlyContinue)) {
