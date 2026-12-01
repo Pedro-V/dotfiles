@@ -42,3 +42,15 @@
   `~/moodle-vpl-staging` (the setup is saved in `Pedro-V/moodle-vpl-staging`); the unmerged `feat/uploader-env-vars`
   branch of `comp0197` (main is 55 commits ahead); the stray Vim swap file `editor/vim/aux/.swp` in the WSL clone
   (2026-06-24, no file name). Gate: the user decides.
+- **Keep CI dependencies current automatically.** The first CI run warned that `actions/checkout@v4` and
+  `setup-python@v5` target the deprecated Node.js 20; they were bumped to v7 by hand. Next: add
+  `.github/dependabot.yml` with the `github-actions` ecosystem (weekly), and cap Pester below 6 in the workflow
+  (`-MaximumVersion 5.99`) so a major Pester release cannot break CI unannounced. Gate: none.
+- **Skip GUI configs in WSL.** On Linux, `link_maker.py` links `gui/i3` and VS Code's `User` files, so the Arch WSL
+  clone now has `~/.config/i3` and `~/.config/Code/User/*.json` links that nothing reads (VS Code in WSL uses the
+  Windows settings through Remote - WSL). Next: detect WSL (`/proc/sys/fs/binfmt_misc/WSLInterop` or `WSL_DISTRO_NAME`)
+  and skip GUI-only entries there, with a test; then remove those links in Arch. Gate: none; low priority.
+- **Test the health check's finding logic.** `windows/health-check.ps1` has no tests; its parsing (`Select-LinkFindings`,
+  log `FAILED` lines, task result codes) was checked only by hand on 2026-12-01. Next: Pester tests that load its
+  functions from the AST, as `tests/Profile.Tests.ps1` does, covering a `[would]` line, a crash with no `[fail]`
+  line, and clean output. Gate: none.
