@@ -19,7 +19,7 @@
   --since 2026-12-07` shows one successful run each; `%LOCALAPPDATA%\dotfiles\logs\nvidia-cache-clean.log` has a
   2026-12-06 line; Settings → System → Storage → Storage Sense shows "Every week" (set through the registry only).
   `DotfilesHealthCheck` has a second check in `health-check.log` (first one ran by hand on 2026-12-01), its first
-  with the WSL NAT check: an `ok` line, or findings with no `wsl nat:` line and no `FAILED`.
+  with the WSL NAT and stale-VM checks: an `ok` line, or findings with no `wsl nat:`, `vm:` or `FAILED` line.
   Gate: on or after 2026-12-08.
 - **Confirm the first scheduled WSL compaction.** `WslCompact` last compacted on 2026-12-01, so the next is due on
   or after 2026-12-31. Next: `wsl-compact.log` has a `compacted` line, not `FAILED` or a run of `skipped`.
@@ -36,7 +36,18 @@
   (ext4 stall on 3.0.5); the 2.7.14 installer stays on the WSL releases page for a rollback. Gate: a WSL release.
 - **Move games to a second SSD.** Games use about 195 GB of the 475 GB C: drive. The ANV15-51 has a free M.2 2280
   slot (PCIe Gen 3); 2 TB is safe, 4 TB is reported to work. Steam (Settings → Storage) and Battle.net can move
-  installed games without re-downloading. Gate: the user buys a drive.
+  installed games without re-downloading. Until then, uninstalling unplayed games frees the most space; the largest
+  on 2026-12-01 were World of Warcraft (52 GB), LEGO Batman: Legacy of the Dark Knight (45 GB), Dispatch (23 GB)
+  and Heroes of the Storm (15.5 GB). Gate: the user buys a drive, or picks games to remove.
+- **Account for the rest of "Installed apps".** Settings → Storage showed 278 GB on 2026-12-01; a folder scan placed
+  about 243 GB (games, WSL disk, Program Files, AppData, ProgramData). `C:\Program Files\WindowsApps` was not
+  measured because it needs admin rights. Next: read its size with local elevation; if that leaves a large gap,
+  compare against Settings → Apps → Installed apps sorted by size. Gate: none.
+- **Share one `Write-Log` across the scheduled scripts.** `health-check.ps1`, `nvidia-cache-clean.ps1` and
+  `wsl-compact.ps1` each define their own; only `wsl-compact.ps1`'s keeps an entry on one stamped line (line breaks
+  to spaces, NULs and control characters dropped), which `Get-LogFindings` relies on. Next: move it to a
+  dot-sourced `windows/log.ps1` (ASCII-only for Windows PowerShell 5.1), point the three scripts at it, and move its
+  tests from `tests/WslCompact.Tests.ps1`. Gate: none.
 - **Rebuild `moodle-src` before using the VPL staging setup again.** WSL `~/moodle-vpl-staging/moodle-src/moodle`
   (the Moodle tree bind-mounted at `/var/www/html`) was deleted on 2026-12-01, with its untracked `config.php` and
   plugin copies; the Postgres and moodledata Docker volumes remain. Next: clone `moodle/moodle` at the release recorded
