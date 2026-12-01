@@ -19,7 +19,7 @@ Every module is idempotent (safe to re-run). Some changes (WSL, search) fully ap
 | `search` | Disables Bing/web results in Start-menu search (local search unaffected) | ✅ any Win11 |
 | `wsl` | Writes `~/.wslconfig` — caps WSL2 RAM (`6GB`) + auto memory-reclaim | ✅ any machine w/ WSL |
 | `debloat` | Removes **and deprovisions** a list of Store bloat apps (Xbox app, Phone Link, Office nag, Get Help, Bing News/Weather, Solitaire, Clipchamp, Feedback Hub, Quick Assist) | ✅ list is editable |
-| `nvidia` | Cleans the NVIDIA App driver-cache hoard now **and** schedules a weekly cleanup (it rebuilds ~750MB/update) | ✅ if NVIDIA present |
+| `nvidia` | Deletes NVIDIA App driver downloads (about 4 GB per driver) once that driver or a newer one is installed, now **and** weekly | ✅ if NVIDIA present |
 
 Edit the config block at the top of `apply.ps1` (`$WslMemory`, `$DebloatAppx`, …) to taste.
 
@@ -27,7 +27,7 @@ Edit the config block at the top of `apply.ps1` (`$WslMemory`, `$DebloatAppx`, �
 | File | |
 |---|---|
 | `apply.ps1` | Master orchestrator (modular, idempotent, elevated) |
-| `nvidia-cache-clean.ps1` | Standalone NVIDIA cache cleaner (also run by the weekly task) |
+| `nvidia-cache-clean.ps1` | Standalone NVIDIA driver-download cleaner (also run by the weekly task; `-WhatIf` previews) |
 | `search-no-web-results.reg` | The search registry keys (imported by the `search` module) |
 | `revert.reg` | Undo the search tweak → stock Windows search |
 
