@@ -14,7 +14,17 @@ and nothing in this repository, so an `[include]` or a symlink here makes every 
 profile and `bashrc` regenerate it at shell start when either source is newer (`link_maker.py --generated-only`),
 so an edit or a pull takes effect in the next shell. It refuses to overwrite a `~/.gitconfig` that
 `git config --global` changed, and says so at the first shell start after a source changes: move that line into a
-source, then run `link_maker.py` (or pass `--overwrite-all` to drop it). Tests: `python -m unittest test_link_maker`.
+source, then run `link_maker.py` (or pass `--overwrite-all` to drop it). A `~/.gitconfig` that is a symlink into
+`git/gitconfig` holds nothing of its own, so `link_maker.py` (including the shell-start run) replaces it without asking.
+
+On Windows the PowerShell profile is a stub too: `link_maker.py` writes a one-line `Microsoft.PowerShell_profile.ps1`
+into the real Documents folder (read from the registry, often inside OneDrive, which does not sync symlinks reliably)
+that dot-sources `shell/Microsoft.PowerShell_profile.ps1` from this repository. The stub is written only by a manual
+`link_maker.py` run, never at shell start. VS Code's `settings.json`, `keybindings.json` and `chatLanguageModels.json`
+are linked file by file, because its `User` folder also holds VS Code's own state.
+
+Tests: `python -m unittest test_link_maker` and, for the profile's helpers, `Invoke-Pester tests` (Pester 5,
+PowerShell 7).
 
 **WARNING:** Some configurations depend on the environment. For example, [my `vimrc`](editor/vim/vimrc)
 uses [`minpac`](https://github.com/k-takata/minpac) as package manager. This depends on having
