@@ -1,0 +1,10 @@
+# Commit text files with LF whatever each machine's core.autocrlf says.
+* text=auto
+
+# PowerShell scripts are checked out with CRLF, the Windows convention.
+*.ps1 text eol=crlf
+
+# Read by bash, which fails on CRLF: keep LF on every checkout, Windows included.
+*.sh text eol=lf
+shell/bashrc text eol=lf
+shell/bash_profile text eol=lf
