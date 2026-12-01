@@ -15,10 +15,6 @@
   `chatLanguageModels.json.bak-20261201-025012`. Gate: on or after 2026-12-08.
 - **Delete the `~/.gitconfig` backup** `~/.gitconfig.bak-20261129-072119` (the include-based file replaced by the
   generated one) once git has worked normally for a week. Gate: on or after 2026-12-06.
-- **Verify the WhatsApp Web storage fix in Firefox.** Its site data was cleared on 2026-12-01 and `user.js` caps
-  best-effort storage at 10 GB (2 GB per site). Next: after signing in again, confirm `permissions.sqlite` holds
-  `persistent-storage` = 2 (block) for `https://web.whatsapp.com`, and that byte 8 of
-  `storage/default/https+++web.whatsapp.com/.metadata-v2` is 0 (not persisted). Gate: the user has signed in.
 - **Watch WhatsApp Web at its 2 GB cap.** Unknown how it behaves when writes hit the quota. Next: check that its
   storage stays at or under 2 GB and media still loads; if media fails, raise `fixedLimit` in
   `windows/firefox-user.js` or drop the cap. Gate: on or after 2027-01-05, or when its storage nears 2 GB.
