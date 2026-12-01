@@ -1,7 +1,7 @@
 # Weekly health check: alerts with a desktop message when the dotfiles links drift or a maintenance task fails.
 # Checks: link_maker.py --dry-run, FAILED lines in the task logs, the NvidiaCacheClean and WslCompact task results,
-# and, in the Arch distro, link_maker.py --dry-run of its clone and failed systemd units (only when the distro is
-# already running; it is never started).
+# WSL's NAT network against apply.ps1's $WslNatNetwork, and, in the Arch distro, link_maker.py --dry-run of its
+# clone and failed systemd units (only when the distro is already running; it is never started).
 # apply.ps1 registers this to run daily; a check runs when 7 days have passed since the last completed one.
 # Log: %LOCALAPPDATA%\dotfiles\logs\health-check.log (one line per finding, or one ok line).
 # -Force ignores the interval. -NoNotify prints and logs the findings without showing a message box.
@@ -88,6 +88,28 @@ function Get-TaskFindings {
   $found
 }
 
+# The pinned range is read from apply.ps1's $WslNatNetwork, so it is configured in one place.
+function Get-PinnedWslNatNetwork([string]$ApplyScript = (Join-Path $PSScriptRoot 'apply.ps1')) {
+  $ast = [System.Management.Automation.Language.Parser]::ParseFile($ApplyScript, [ref]$null, [ref]$null)
+  $assign = $ast.FindAll({ param($n)
+      $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+      $n.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+      $n.Left.VariablePath.UserPath -eq 'WslNatNetwork' }, $false) | Select-Object -First 1
+  if ($assign -and $assign.Right.Expression -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+    $assign.Right.Expression.Value
+  }
+}
+
+# A WSL update or reset can bring back a NAT range inside Docker's 172.17.0.0/16; WSL then only warns at start.
+function Get-WslNatFindings([string]$Expected, [string]$Key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss') {
+  if (-not $Expected) { return @('wsl nat: $WslNatNetwork not found in apply.ps1') }
+  if (-not (Test-Path -LiteralPath $Key)) { return @() }  # WSL is not installed
+  $actual = (Get-ItemProperty -LiteralPath $Key -ErrorAction SilentlyContinue).NatNetwork
+  if ($actual -eq $Expected) { return @() }
+  if (-not $actual) { $actual = 'not set' }
+  @("wsl nat: NatNetwork is $actual, expected $Expected; run 'wsl --shutdown', then '.\apply.ps1 -Modules wsl' elevated")
+}
+
 function Get-ArchFindings {
   if ((Get-RunningDistros) -notcontains $Distro) { Write-Log 'arch: skipped, not running'; return @() }
   $ErrorActionPreference = 'Continue'
@@ -132,6 +154,7 @@ try {
   $findings += Get-LinkFindings
   $findings += Get-LogFindings $since
   $findings += Get-TaskFindings
+  $findings += Get-WslNatFindings (Get-PinnedWslNatNetwork)
   $findings += Get-ArchFindings
 
   if ($findings.Count -eq 0) {

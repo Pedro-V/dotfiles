@@ -51,6 +51,19 @@ autoMemoryReclaim=gradual
   Set-WslNatNetwork
 }
 
+# Returns the saved WSL networks in `hnsdiag list networks` output whose subnet differs from $Subnet, as
+# hashtables with Id, Name and Subnet. Each network starts with a "Network : <id>" line.
+function Select-StaleWslNetwork([string[]]$HnsOutput, [string]$Subnet) {
+  $saved = @()
+  $current = $null
+  foreach ($line in $HnsOutput) {
+    if ($line -match '^\s*Network\s*:\s*(\S+)') { $current = @{ Id = $Matches[1] }; $saved += $current }
+    elseif ($current -and $line -match '^\s*Name\s*:\s*(.+?)\s*$') { $current.Name = $Matches[1] }
+    elseif ($current -and $line -match '^\s*Subnet Address\s*:\s*(\S+)') { $current.Subnet = $Matches[1] }
+  }
+  $saved | Where-Object { $_.Name -like 'WSL*' -and $_.Subnet -ne $Subnet }
+}
+
 # WSL keeps its NAT range in the registry and in a saved HNS network, and reuses both at start, rewriting the
 # registry from the network. A range inside Docker's default 172.17.0.0/16 makes WSL warn at every start, so
 # both are reset to $WslNatNetwork. The saved network can only be deleted while no distro is running.
@@ -58,14 +71,7 @@ function Set-WslNatNetwork {
   Step "WSL: NAT network $WslNatNetwork"
   $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss'
   $gateway = ($WslNatNetwork -replace '\.\d+/\d+$', '.1')
-  $saved = @()
-  $current = $null
-  foreach ($line in @(hnsdiag.exe list networks 2>$null)) {
-    if ($line -match '^\s*Network\s*:\s*(\S+)') { $current = @{ Id = $Matches[1] }; $saved += $current }
-    elseif ($current -and $line -match '^\s*Name\s*:\s*(.+?)\s*$') { $current.Name = $Matches[1] }
-    elseif ($current -and $line -match '^\s*Subnet Address\s*:\s*(\S+)') { $current.Subnet = $Matches[1] }
-  }
-  $stale = @($saved | Where-Object { $_.Name -like 'WSL*' -and $_.Subnet -ne $WslNatNetwork })
+  $stale = @(Select-StaleWslNetwork @(hnsdiag.exe list networks 2>$null) $WslNatNetwork)
   if (-not $stale -and (Get-ItemProperty $key -EA SilentlyContinue).NatNetwork -eq $WslNatNetwork) {
     Write-Host '  already set'; return
   }

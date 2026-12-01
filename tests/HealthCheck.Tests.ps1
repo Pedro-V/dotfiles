@@ -1,7 +1,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
-# Tests for the finding logic of windows/health-check.ps1: Select-LinkFindings, Get-LogFindings and
-# Get-TaskFindings. Only these function definitions (and their helpers) are loaded; the script body is not run.
+# Tests for the finding logic of windows/health-check.ps1: Select-LinkFindings, Get-LogFindings,
+# Get-TaskFindings, Get-PinnedWslNatNetwork and Get-WslNatFindings. Only these function definitions (and their
+# helpers) are loaded; the script body is not run.
 
 BeforeAll {
     $scriptPath = Join-Path $PSScriptRoot '..\windows\health-check.ps1'
@@ -11,7 +12,8 @@ BeforeAll {
     $topLevel = $ast.EndBlock.Statements |
         Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] }
 
-    foreach ($name in 'Limit-Text', 'Select-LinkFindings', 'Get-LogFindings', 'Get-TaskFindings') {
+    foreach ($name in 'Limit-Text', 'Select-LinkFindings', 'Get-LogFindings', 'Get-TaskFindings',
+                     'Get-PinnedWslNatNetwork', 'Get-WslNatFindings') {
         $def = $topLevel | Where-Object Name -eq $name | Select-Object -First 1
         if (-not $def) { throw "Function '$name' not found at top level of $scriptPath" }
         . ([scriptblock]::Create($def.Extent.Text))
@@ -145,5 +147,48 @@ Describe 'Get-TaskFindings' {
         @(Get-TaskFindings) | Should -Be @('task NvidiaCacheClean: not registered')
         Should -Invoke Get-ScheduledTaskInfo -Times 1 -Exactly -ParameterFilter { $TaskName -eq 'WslCompact' }
         Should -Invoke Get-ScheduledTaskInfo -Times 0 -Exactly -ParameterFilter { $TaskName -eq 'NvidiaCacheClean' }
+    }
+}
+
+Describe 'Get-PinnedWslNatNetwork' {
+    It 'reads the range from apply.ps1' {
+        Get-PinnedWslNatNetwork (Resolve-Path (Join-Path $PSScriptRoot '..\windows\apply.ps1')).Path |
+            Should -Match '^\d+\.\d+\.\d+\.\d+/\d+$'
+    }
+
+    It 'returns nothing when the script does not assign it' {
+        $file = Join-Path $TestDrive 'other.ps1'
+        Set-Content -LiteralPath $file -Value '$WslMemory = ''6GB''; Write-Host $WslNatNetwork'
+        Get-PinnedWslNatNetwork $file | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Get-WslNatFindings' {
+    BeforeEach {
+        $script:key = "TestRegistry:\$([guid]::NewGuid())"
+        New-Item -Path $script:key | Out-Null
+    }
+
+    It 'returns nothing when the registry holds the pinned range' {
+        Set-ItemProperty -LiteralPath $script:key -Name NatNetwork -Value '172.29.144.0/20'
+        @(Get-WslNatFindings '172.29.144.0/20' $script:key) | Should -HaveCount 0
+    }
+
+    It 'reports another range' {
+        Set-ItemProperty -LiteralPath $script:key -Name NatNetwork -Value '172.17.144.0/20'
+        @(Get-WslNatFindings '172.29.144.0/20' $script:key) |
+            Should -Be @("wsl nat: NatNetwork is 172.17.144.0/20, expected 172.29.144.0/20; run 'wsl --shutdown', then '.\apply.ps1 -Modules wsl' elevated")
+    }
+
+    It 'reports a key without the NatNetwork value' {
+        @(Get-WslNatFindings '172.29.144.0/20' $script:key) | Should -BeLike 'wsl nat: NatNetwork is not set, expected 172.29.144.0/20;*'
+    }
+
+    It 'returns nothing when WSL is not installed' {
+        @(Get-WslNatFindings '172.29.144.0/20' "$script:key\missing") | Should -HaveCount 0
+    }
+
+    It 'reports a missing pinned range instead of comparing against nothing' {
+        @(Get-WslNatFindings '' $script:key) | Should -Be @('wsl nat: $WslNatNetwork not found in apply.ps1')
     }
 }

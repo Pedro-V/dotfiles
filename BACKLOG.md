@@ -35,11 +35,6 @@
 - **Move games to a second SSD.** Games use about 195 GB of the 475 GB C: drive. The ANV15-51 has a free M.2 2280
   slot (PCIe Gen 3); 2 TB is safe, 4 TB is reported to work. Steam (Settings → Storage) and Battle.net can move
   installed games without re-downloading. Gate: the user buys a drive.
-- **Guard the WSL NAT pin.** `apply.ps1 -Modules wsl` pins WSL's NAT network to `172.29.144.0/20`, but a WSL update
-  or reset could bring back a range inside `172.17.0.0/16`, and nothing would notice besides the startup warning.
-  Next: have `health-check.ps1` report a finding when `HKLM\...\Lxss\NatNetwork` differs from `$WslNatNetwork`, and
-  move `Set-WslNatNetwork`'s `hnsdiag list networks` parsing into its own function with Pester tests (a stale WSL
-  network, the pinned one, no network). Gate: none.
 - **Rebuild `moodle-src` before using the VPL staging setup again.** WSL `~/moodle-vpl-staging/moodle-src/moodle`
   (the Moodle tree bind-mounted at `/var/www/html`) was deleted on 2026-12-01, with its untracked `config.php` and
   plugin copies; the Postgres and moodledata Docker volumes remain. Next: clone `moodle/moodle` at the release recorded
