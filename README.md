@@ -3,6 +3,7 @@
 Configs for my Unix experience, by theme.
 
 Windows system tweaks (registry, debloat, scheduled tasks) live in [`windows/`](windows/README.md).
+Arch system config (`/etc` files and maintenance timers) lives in [`arch/`](arch/README.md).
 
 In case you want to make symlinks, the `link_maker.py` script automatically
 makes some of them.

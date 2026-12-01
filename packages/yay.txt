@@ -27,6 +27,7 @@ neofetch
 neovim
 npm
 openssh
+pacman-contrib
 pandoc-bin
 perl
 python

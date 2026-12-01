@@ -1,0 +1,8 @@
+[Unit]
+Description=Remove Docker images unused by any container and older than 30 days
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker image prune -a -f --filter until=720h
