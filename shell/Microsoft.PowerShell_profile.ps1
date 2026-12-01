@@ -122,6 +122,22 @@ function ConvertFrom-BoxTable {
     $out -join "`n"
 }
 
+function ConvertTo-PasteHtml {
+    # Markdown to HTML for pasting into Teams. Two differences from ConvertFrom-Markdown:
+    # - Raw HTML is disabled, so a placeholder such as <data> stays visible text instead of an unknown tag
+    #   the editor drops.
+    # - Teams shows <p> with no margin and marks a blank line as an empty paragraph, so one is inserted
+    #   between top-level blocks; otherwise paragraphs run together.
+    # Markdig ships with PowerShell 7 and is loaded on first use of ConvertFrom-Markdown.
+    param ([Parameter(Mandatory)] [AllowEmptyString()] [string]$Markdown)
+
+    if (-not ('Markdig.Markdown' -as [type])) { $null = '' | ConvertFrom-Markdown }
+    $builder = [Markdig.MarkdownExtensions]::UseAdvancedExtensions([Markdig.MarkdownPipelineBuilder]::new())
+    $pipeline = [Markdig.MarkdownExtensions]::DisableHtml($builder).Build()
+    $html = [Markdig.Markdown]::ToHtml($Markdown, $pipeline)
+    $html -replace '(</(?:p|ul|ol|table|pre|blockquote|h\d)>)\n(?=<(?:p|ul|ol|table|pre|blockquote|h\d)[ >])', "`$1`n<p>&nbsp;</p>`n"
+}
+
 function Copy-MarkdownAsHtml {
     # Copies Markdown to the clipboard as rich text, ready to paste into Teams or Outlook.
     # Source: a file (-Path, or piped Get-Item/Get-ChildItem) or piped text (e.g. `gcb | Copy-MarkdownAsHtml`).
@@ -147,13 +163,13 @@ function Copy-MarkdownAsHtml {
         if ($PSCmdlet.ParameterSetName -eq 'Text') { $lines.AddRange($Markdown); return }
         $md = Get-Content -LiteralPath $Path -Raw
         if (-not $Whole) { $md = ($md -split '(?m)^---\s*$', 2)[-1] }
-        ($md | ConvertFrom-Markdown).Html | Set-ClipboardHtml -PlainText $md.Trim()
+        ConvertTo-PasteHtml $md | Set-ClipboardHtml -PlainText $md.Trim()
     }
     end {
         if ($PSCmdlet.ParameterSetName -ne 'Text') { return }
         # Text copied from a terminal may hold box-drawn tables; turn them back into Markdown tables.
         $md = ConvertFrom-BoxTable ($lines -join "`n")
-        ($md | ConvertFrom-Markdown).Html | Set-ClipboardHtml -PlainText $md.Trim()
+        ConvertTo-PasteHtml $md | Set-ClipboardHtml -PlainText $md.Trim()
     }
 }
 

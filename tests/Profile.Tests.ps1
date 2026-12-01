@@ -1,7 +1,7 @@
 ﻿#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
 # Tests for the clipboard helpers of shell/Microsoft.PowerShell_profile.ps1:
-# Expand-WrappedText, ConvertFrom-BoxTable, Set-ClipboardHtml (mocked) and Copy-MarkdownAsHtml.
+# Expand-WrappedText, ConvertFrom-BoxTable, ConvertTo-PasteHtml, Set-ClipboardHtml (mocked) and Copy-MarkdownAsHtml.
 # Only these function definitions are loaded; the rest of the profile is not executed.
 
 BeforeAll {
@@ -12,7 +12,7 @@ BeforeAll {
     $topLevel = $ast.EndBlock.Statements |
         Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] }
 
-    foreach ($name in 'Expand-WrappedText', 'ConvertFrom-BoxTable', 'Set-ClipboardHtml', 'Copy-MarkdownAsHtml') {
+    foreach ($name in 'Expand-WrappedText', 'ConvertFrom-BoxTable', 'ConvertTo-PasteHtml', 'Set-ClipboardHtml', 'Copy-MarkdownAsHtml') {
         $def = $topLevel | Where-Object Name -eq $name | Select-Object -First 1
         if (-not $def) { throw "Function '$name' not found at top level of $profilePath" }
         . ([scriptblock]::Create($def.Extent.Text))
@@ -209,6 +209,21 @@ Describe 'Expand-WrappedText' {
 
     It 'returns nothing for empty piped input' {
         @() | Expand-WrappedText | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'ConvertTo-PasteHtml' {
+    It 'keeps a placeholder in angle brackets as visible text' {
+        ConvertTo-PasteHtml 'A partir de <data>, ok.' | Should -Match '&lt;data&gt;'
+    }
+
+    It 'puts an empty paragraph between top-level blocks' {
+        $html = ConvertTo-PasteHtml "Um.`n`nDois.`n`n- a`n- b`n`nTrês."
+        ([regex]::Matches($html, '<p>&nbsp;</p>')).Count | Should -Be 3
+    }
+
+    It 'adds no empty paragraph inside a list' {
+        ConvertTo-PasteHtml "- a`n`n- b" | Should -Not -Match '&nbsp;'
     }
 }
 
