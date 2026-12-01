@@ -1,6 +1,7 @@
 # Weekly health check: alerts with a desktop message when the dotfiles links drift or a maintenance task fails.
 # Checks: link_maker.py --dry-run, FAILED lines in the task logs, the NvidiaCacheClean and WslCompact task results,
-# and failed systemd units in the Arch distro (only when it is already running; it is never started).
+# and, in the Arch distro, link_maker.py --dry-run of its clone and failed systemd units (only when the distro is
+# already running; it is never started).
 # apply.ps1 registers this to run daily; a check runs when 7 days have passed since the last completed one.
 # Log: %LOCALAPPDATA%\dotfiles\logs\health-check.log (one line per finding, or one ok line).
 # -Force ignores the interval. -NoNotify prints and logs the findings without showing a message box.
@@ -8,6 +9,7 @@
 param(
   [int]$IntervalDays = 7,
   [string]$Distro = 'archlinux',
+  [string]$DistroRepo = 'repos/dotfiles',  # the clone inside the distro, relative to its home folder
   [switch]$Force,
   [switch]$NoNotify
 )
@@ -37,6 +39,16 @@ function Test-ConsoleSession {
   [bool]($lines | Where-Object { $_ -match '^\s*>' -and $_ -match 'console' })
 }
 
+function Select-LinkFindings([string[]]$Out, [int]$ExitCode, [string]$Prefix) {
+  $found = @($Out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\[(would|fail)\]' } |
+    ForEach-Object { "${Prefix}: $_" })
+  # A crash (missing clone, Python error) prints no [fail] line, so the exit code is the only sign of it.
+  if ($ExitCode -ne 0 -and $found.Count -eq 0) {
+    $found += "${Prefix}: link_maker.py exited ${ExitCode}: $(Limit-Text (($Out | Where-Object { $_ }) -join ' ').Trim())"
+  }
+  $found
+}
+
 function Get-LinkFindings {
   $python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $python) {
@@ -45,9 +57,8 @@ function Get-LinkFindings {
   if (-not $python) { return @('links: python not found, link_maker.py could not run') }
   # Redirected stderr becomes error records in Windows PowerShell 5.1, so 'Stop' must not apply here.
   $ErrorActionPreference = 'Continue'
-  $out = & $python.Source (Join-Path $Repo 'link_maker.py') --dry-run --color never 2>&1 | ForEach-Object { "$_" }
-  @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\[(would|fail)\]' } |
-    ForEach-Object { "links: $_" })
+  $out = @(& $python.Source (Join-Path $Repo 'link_maker.py') --dry-run --color never 2>&1 | ForEach-Object { "$_" })
+  Select-LinkFindings $out $LASTEXITCODE 'links'
 }
 
 function Get-LogFindings([datetime]$Since) {
@@ -81,9 +92,13 @@ function Get-ArchFindings {
   if ((Get-RunningDistros) -notcontains $Distro) { Write-Log 'arch: skipped, not running'; return @() }
   $ErrorActionPreference = 'Continue'
   $env:WSL_UTF8 = '1'
+  $found = @()
+  $out = @(& wsl.exe -d $Distro --cd '~' -- python3 "$DistroRepo/link_maker.py" --dry-run --color never 2>&1 |
+    ForEach-Object { "$_" -replace "`0", '' })
+  $found += Select-LinkFindings $out $LASTEXITCODE 'arch links'
   $out = (& wsl.exe -d $Distro -- systemctl --failed --plain --no-legend 2>&1 | ForEach-Object { "$_" } | Out-String) -replace "`0", ''
-  if ($LASTEXITCODE -ne 0) { return @("arch: systemctl --failed exited ${LASTEXITCODE}: $($out.Trim())") }
-  @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { "arch: failed unit $_" })
+  if ($LASTEXITCODE -ne 0) { return $found + @("arch: systemctl --failed exited ${LASTEXITCODE}: $($out.Trim())") }
+  $found + @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { "arch: failed unit $_" })
 }
 
 function Limit-Text([string]$Text, [int]$Max = 240) {

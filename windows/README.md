@@ -22,7 +22,7 @@ Every module is idempotent (safe to re-run). Some changes (WSL, search) fully ap
 | `nvidia` | Deletes NVIDIA App driver downloads (about 4 GB per driver) once that driver or a newer one is installed, now **and** weekly | ✅ if NVIDIA present |
 | `storage-sense` | Turns Storage Sense on, runs it weekly and empties Recycle Bin items older than 30 days (by default it only runs when the disk is nearly full) | ✅ any Win11 |
 | `wsl-compact` | Schedules `wsl-compact.ps1`: compacts the distro's disk file every 30 days, skipping days when a distro is running | ✅ WSL 3.0+ (`wsl --manage --compact`) |
-| `health-check` | Schedules `health-check.ps1`: weekly check that shows a desktop message when dotfiles links drift (`link_maker.py --dry-run`), a task log has a new `FAILED` line, the `NvidiaCacheClean` or `WslCompact` task last failed, or the running Arch distro has failed systemd units | ✅ any Win11 |
+| `health-check` | Schedules `health-check.ps1`: weekly check that shows a desktop message when dotfiles links drift (`link_maker.py --dry-run`), a task log has a new `FAILED` line, the `NvidiaCacheClean` or `WslCompact` task last failed, or, in the Arch distro when it is already running, its clone's links drift or systemd units failed | ✅ any Win11 |
 | `firefox` | Installs `firefox-user.js` as `user.js` in the default profile: caps site storage at 10 GB, 2 GB per site. Sites granted persistent storage are exempt; block that permission per site (`Ctrl+I` → Permissions) | ✅ if Firefox present |
 
 Edit the config block at the top of `apply.ps1` (`$WslMemory`, `$DebloatAppx`, …) to taste.
