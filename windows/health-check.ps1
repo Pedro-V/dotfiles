@@ -1,7 +1,8 @@
 # Weekly health check: alerts with a desktop message when the dotfiles links drift or a maintenance task fails.
 # Checks: link_maker.py --dry-run, FAILED lines in the task logs, the NvidiaCacheClean and WslCompact task results,
-# WSL's NAT network against apply.ps1's $WslNatNetwork, and, in the Arch distro, link_maker.py --dry-run of its
-# clone and failed systemd units (only when the distro is already running; it is never started).
+# WSL's NAT network against apply.ps1's $WslNatNetwork, VirtualBox VMs powered off for $VmIdleDays days, and, in
+# the Arch distro, link_maker.py --dry-run of its clone and failed systemd units (only when the distro is already
+# running; it is never started).
 # apply.ps1 registers this to run daily; a check runs when 7 days have passed since the last completed one.
 # Log: %LOCALAPPDATA%\dotfiles\logs\health-check.log (one line per finding, or one ok line).
 # -Force ignores the interval. -NoNotify prints and logs the findings without showing a message box.
@@ -10,6 +11,7 @@ param(
   [int]$IntervalDays = 7,
   [string]$Distro = 'archlinux',
   [string]$DistroRepo = 'repos/dotfiles',  # the clone inside the distro, relative to its home folder
+  [int]$VmIdleDays = 60,                   # report a VirtualBox VM left powered off for this long
   [switch]$Force,
   [switch]$NoNotify
 )
@@ -110,6 +112,39 @@ function Get-WslNatFindings([string]$Expected, [string]$Key = 'HKLM:\SOFTWARE\Mi
   @("wsl nat: NatNetwork is $actual, expected $Expected; run 'wsl --shutdown', then '.\apply.ps1 -Modules wsl' elevated")
 }
 
+# VirtualBox VMs left powered off for weeks hold many GB on C:. Only reported, never deleted.
+# $VBoxManage may be a path or, in tests, a scriptblock that stands in for it.
+function Get-StaleVmFindings([int]$Days, $VBoxManage = (Join-Path $env:ProgramFiles 'Oracle\VirtualBox\VBoxManage.exe'),
+                             [datetime]$Now = (Get-Date)) {
+  if ($VBoxManage -isnot [scriptblock] -and -not (Test-Path -LiteralPath $VBoxManage)) { return @() }  # not installed
+  $ErrorActionPreference = 'Continue'
+  $list = @(& $VBoxManage list vms 2>&1 | ForEach-Object { "$_" })
+  if ($LASTEXITCODE -ne 0) { return @("vm: VBoxManage list vms exited ${LASTEXITCODE}: $(Limit-Text ($list -join ' '))") }
+  $found = @()
+  foreach ($entry in $list) {
+    if ($entry -notmatch '^"(.+)" \{([0-9a-fA-F-]+)\}$') { continue }
+    $name = $Matches[1]; $uuid = $Matches[2]
+    $info = @(& $VBoxManage showvminfo $uuid --machinereadable 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE -ne 0) { $found += "vm ${name}: VBoxManage showvminfo exited $LASTEXITCODE"; continue }
+    $props = @{}
+    foreach ($line in $info) { if ($line -match '^"?([^"=]+)"?="(.*)"$') { $props[$Matches[1]] = $Matches[2] } }
+    if ($props['VMState'] -notin 'poweroff', 'aborted', 'saved') { continue }
+    # VMStateChangeTime is UTC, with nanoseconds that [datetime] cannot parse.
+    if ($props['VMStateChangeTime'] -notmatch '^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})') { continue }
+    $since = [datetime]::SpecifyKind([datetime]::ParseExact($Matches[1], 'yyyy-MM-ddTHH:mm:ss',
+      [Globalization.CultureInfo]::InvariantCulture), [DateTimeKind]::Utc).ToLocalTime()
+    if ($Now - $since -lt [TimeSpan]::FromDays($Days)) { continue }
+    $size = 0
+    if ($props['CfgFile']) {
+      $size = (Get-ChildItem -LiteralPath (Split-Path -Parent $props['CfgFile']) -Recurse -File -Force -ErrorAction SilentlyContinue |
+        Measure-Object Length -Sum).Sum
+    }
+    $found += ("vm {0}: {1} since {2:yyyy-MM-dd}, {3:N1} GB; if unused, run 'VBoxManage unregistervm `"{0}`" --delete'" -f
+      $name, $props['VMState'], $since, ($size / 1GB))
+  }
+  $found
+}
+
 function Get-ArchFindings {
   if ((Get-RunningDistros) -notcontains $Distro) { Write-Log 'arch: skipped, not running'; return @() }
   $ErrorActionPreference = 'Continue'
@@ -155,6 +190,7 @@ try {
   $findings += Get-LogFindings $since
   $findings += Get-TaskFindings
   $findings += Get-WslNatFindings (Get-PinnedWslNatNetwork)
+  $findings += Get-StaleVmFindings $VmIdleDays
   $findings += Get-ArchFindings
 
   if ($findings.Count -eq 0) {

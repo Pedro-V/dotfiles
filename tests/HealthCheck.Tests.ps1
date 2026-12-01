@@ -1,7 +1,7 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
 # Tests for the finding logic of windows/health-check.ps1: Select-LinkFindings, Get-LogFindings,
-# Get-TaskFindings, Get-PinnedWslNatNetwork and Get-WslNatFindings. Only these function definitions (and their
+# Get-TaskFindings, Get-PinnedWslNatNetwork, Get-WslNatFindings and Get-StaleVmFindings. Only these function definitions (and their
 # helpers) are loaded; the script body is not run.
 
 BeforeAll {
@@ -13,7 +13,7 @@ BeforeAll {
         Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] }
 
     foreach ($name in 'Limit-Text', 'Select-LinkFindings', 'Get-LogFindings', 'Get-TaskFindings',
-                     'Get-PinnedWslNatNetwork', 'Get-WslNatFindings') {
+                     'Get-PinnedWslNatNetwork', 'Get-WslNatFindings', 'Get-StaleVmFindings') {
         $def = $topLevel | Where-Object Name -eq $name | Select-Object -First 1
         if (-not $def) { throw "Function '$name' not found at top level of $scriptPath" }
         . ([scriptblock]::Create($def.Extent.Text))
@@ -190,5 +190,101 @@ Describe 'Get-WslNatFindings' {
 
     It 'reports a missing pinned range instead of comparing against nothing' {
         @(Get-WslNatFindings '' $script:key) | Should -Be @('wsl nat: $WslNatNetwork not found in apply.ps1')
+    }
+}
+
+Describe 'Get-StaleVmFindings' {
+    BeforeAll {
+        # Stands in for VBoxManage.exe: answers 'list vms' and 'showvminfo' from $script:vms.
+        $script:fake = {
+            if ($args[0] -eq 'list') {
+                $global:LASTEXITCODE = $script:listExit
+                if ($script:listExit -ne 0) { return 'VBoxManage: error: failed to list' }
+                foreach ($vm in $script:vms) { "`"$($vm.Name)`" {$($vm.Uuid)}" }
+                return
+            }
+            $vm = $script:vms | Where-Object Uuid -eq $args[1]
+            if ($vm.InfoExit) { $global:LASTEXITCODE = $vm.InfoExit; return 'VBoxManage: error: no access' }
+            $global:LASTEXITCODE = 0
+            "name=`"$($vm.Name)`""
+            "CfgFile=`"$(Join-Path $vm.Dir "$($vm.Name).vbox")`""
+            "VMState=`"$($vm.State)`""
+            if ($vm.Change) { "VMStateChangeTime=`"$($vm.Change)`"" }
+            '"SATA-0-0"="none"'
+        }
+        $script:now = [datetime]::SpecifyKind([datetime]'2026-12-01T12:00:00', [DateTimeKind]::Utc).ToLocalTime()
+        function New-Vm([string]$Name, [string]$State, [string]$Change, [long]$Bytes = 0, [int]$InfoExit = 0) {
+            $dir = Join-Path $TestDrive ([guid]::NewGuid())
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            $f = [IO.File]::Create((Join-Path $dir 'disk.vdi')); $f.SetLength($Bytes); $f.Dispose()
+            @{ Name = $Name; Uuid = [guid]::NewGuid().ToString(); State = $State; Change = $Change; Dir = $dir; InfoExit = $InfoExit }
+        }
+    }
+    BeforeEach { $script:listExit = 0 }
+
+    It 'reports a VM powered off for longer than the limit, with its size and delete command' {
+        $script:vms = @(New-Vm 'mint lab' 'poweroff' '2026-09-04T22:46:35.000000000' 512MB)
+        $local = [datetime]::SpecifyKind([datetime]'2026-09-04T22:46:35', [DateTimeKind]::Utc).ToLocalTime()
+        @(Get-StaleVmFindings 60 $script:fake $script:now) | Should -Be @(
+            ("vm mint lab: poweroff since {0:yyyy-MM-dd}, {1:N1} GB; if unused, run 'VBoxManage unregistervm `"mint lab`" --delete'" -f $local, 0.5)
+        )
+    }
+
+    It 'reports a VM stopped exactly the limit ago and ignores one stopped a day later' {
+        $script:vms = @(
+            New-Vm 'edge' 'poweroff' '2026-10-02T12:00:00.000000000'
+            New-Vm 'inside' 'poweroff' '2026-10-03T12:00:00.000000000'
+        )
+        $found = @(Get-StaleVmFindings 60 $script:fake $script:now)
+        $found | Should -HaveCount 1
+        $found[0] | Should -BeLike 'vm edge: poweroff since *'
+    }
+
+    It 'reports aborted and saved VMs too' {
+        $script:vms = @(
+            New-Vm 'a' 'aborted' '2026-09-01T00:00:00.000000000'
+            New-Vm 's' 'saved' '2026-09-01T00:00:00.000000000'
+        )
+        $found = @(Get-StaleVmFindings 60 $script:fake $script:now)
+        $found | Should -HaveCount 2
+        $found[0] | Should -BeLike 'vm a: aborted since *'
+        $found[1] | Should -BeLike 'vm s: saved since *'
+    }
+
+    It 'ignores a VM stopped more recently than the limit' {
+        $script:vms = @(New-Vm 'recent' 'poweroff' '2026-11-20T00:00:00.000000000')
+        @(Get-StaleVmFindings 60 $script:fake $script:now) | Should -HaveCount 0
+    }
+
+    It 'ignores a running or paused VM whatever its state change time' {
+        $script:vms = @(
+            New-Vm 'busy' 'running' '2026-01-01T00:00:00.000000000'
+            New-Vm 'held' 'paused' '2026-01-01T00:00:00.000000000'
+        )
+        @(Get-StaleVmFindings 60 $script:fake $script:now) | Should -HaveCount 0
+    }
+
+    It 'skips a VM without a readable state change time' {
+        $script:vms = @(New-Vm 'odd' 'poweroff' $null)
+        @(Get-StaleVmFindings 60 $script:fake $script:now) | Should -HaveCount 0
+    }
+
+    It 'reports a failed VM list' {
+        $script:listExit = 1
+        @(Get-StaleVmFindings 60 $script:fake $script:now) | Should -Be @('vm: VBoxManage list vms exited 1: VBoxManage: error: failed to list')
+    }
+
+    It 'reports a VM whose details cannot be read and still checks the others' {
+        $script:vms = @(
+            New-Vm 'locked' 'poweroff' '2026-01-01T00:00:00.000000000' -InfoExit 1
+            New-Vm 'old' 'poweroff' '2026-01-01T00:00:00.000000000'
+        )
+        $found = @(Get-StaleVmFindings 60 $script:fake $script:now)
+        $found[0] | Should -Be 'vm locked: VBoxManage showvminfo exited 1'
+        $found[1] | Should -BeLike 'vm old: poweroff since *'
+    }
+
+    It 'returns nothing when VirtualBox is not installed' {
+        @(Get-StaleVmFindings 60 (Join-Path $TestDrive 'missing\VBoxManage.exe') $script:now) | Should -HaveCount 0
     }
 }
