@@ -35,10 +35,13 @@
 - **Move games to a second SSD.** Games use about 195 GB of the 475 GB C: drive. The ANV15-51 has a free M.2 2280
   slot (PCIe Gen 3); 2 TB is safe, 4 TB is reported to work. Steam (Settings → Storage) and Battle.net can move
   installed games without re-downloading. Gate: the user buys a drive.
-- **Decide on leftovers.** The 1.2 GB of upstream clones in WSL
-  `~/moodle-vpl-staging` (the setup is saved in `Pedro-V/moodle-vpl-staging`); the unmerged `feat/uploader-env-vars`
-  branch of `comp0197` (main is 55 commits ahead); the stray Vim swap file `editor/vim/aux/.swp` in the WSL clone
-  (2026-06-24, no file name). Gate: the user decides.
+- **Rebuild `moodle-src` before using the VPL staging setup again.** WSL `~/moodle-vpl-staging/moodle-src/moodle`
+  (the Moodle tree bind-mounted at `/var/www/html`) was deleted on 2026-12-01, with its untracked `config.php` and
+  plugin copies; the Postgres and moodledata Docker volumes remain. Next: clone `moodle/moodle` at the release recorded
+  in the database (`mdl_config.release`), copy `plugin-src-vpl` to `mod/vpl` and `plugin-src-qtype` to
+  `question/type/vplquestion`, recreate `config.php` from the `db` service in `docker-compose.yml` (mode 644), and
+  remove the root-owned `vplharness_src` leftovers there (`sudo`; identical to the tracked copies). Then add these
+  steps to that repo's `NOTES.md`. Gate: the staging setup is needed.
 - **Remove the GUI links in Arch.** `link_maker.py` now skips desktop-only entries in WSL, but the Arch clone still
   has `~/.config/i3` and `~/.config/Code/User/{settings,keybindings,chatLanguageModels}.json` links from earlier runs.
   Next: once the Arch clone has pulled the change, delete those links and confirm `python3 link_maker.py --dry-run`
