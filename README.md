@@ -23,10 +23,12 @@ that dot-sources `shell/Microsoft.PowerShell_profile.ps1` from this repository. 
 folder, the stub names it relative to `$HOME`, so PCs that share the stub through OneDrive write the same file as long
 as each keeps its clone at the same place (`~\repos\dotfiles`). The stub is written only by a manual
 `link_maker.py` run, never at shell start. VS Code's `settings.json`, `keybindings.json` and `chatLanguageModels.json`
-are linked file by file, because its `User` folder also holds VS Code's own state.
+are linked file by file, because its `User` folder also holds VS Code's own state. In WSL, `link_maker.py` skips
+the desktop-only entries (VS Code's files and `gui/i3`): VS Code connected through Remote - WSL reads the Windows
+settings.
 
-Tests: `python -m unittest test_link_maker` and, for the profile's helpers, `Invoke-Pester tests` (Pester 5,
-PowerShell 7).
+Tests: `python -m unittest test_link_maker` and, for the profile's helpers and the health check's findings,
+`Invoke-Pester tests` (Pester 5, PowerShell 7). Dependabot keeps the CI workflow's actions current.
 
 **WARNING:** Some configurations depend on the environment. For example, [my `vimrc`](editor/vim/vimrc)
 uses [`minpac`](https://github.com/k-takata/minpac) as package manager. This depends on having

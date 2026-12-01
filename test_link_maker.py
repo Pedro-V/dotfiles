@@ -293,5 +293,60 @@ class VscodeFiles(Fixture):
         self.assertNotIn("editor/vscode", lm.LINKS)
 
 
+class Wsl(unittest.TestCase):
+    def detect(self, platform="linux", env=None, osrelease=None):
+        def read_text(path, *args, **kwargs):
+            if osrelease is None:
+                raise FileNotFoundError(path)
+            return osrelease
+        with (
+            mock.patch.object(lm.sys, "platform", platform),
+            mock.patch.dict(os.environ, env or {}, clear=True),
+            mock.patch.object(pathlib.Path, "read_text", read_text),
+        ):
+            return lm.is_wsl()
+
+    def test_detected_through_the_distro_variable(self):
+        self.assertTrue(self.detect(env={"WSL_DISTRO_NAME": "archlinux"}))
+
+    def test_detected_through_the_kernel_release_without_the_variable(self):
+        self.assertTrue(self.detect(osrelease="6.6.87.2-microsoft-standard-WSL2\n"))
+
+    def test_plain_linux_is_not_wsl(self):
+        self.assertFalse(self.detect(osrelease="6.12.1-arch1-1\n"))
+
+    def test_unreadable_kernel_release_is_not_wsl(self):
+        self.assertFalse(self.detect())
+
+    def test_windows_is_never_wsl(self):
+        self.assertFalse(self.detect(platform="win32", env={"WSL_DISTRO_NAME": "archlinux"}))
+
+    def run_main(self, wsl):
+        linked, reports = [], []
+        with (
+            mock.patch.object(lm, "is_wsl", return_value=wsl),
+            mock.patch.object(lm, "parse_args", return_value=(False, lm.Options(quiet=True))),
+            mock.patch.object(lm, "resolve_dest", return_value=pathlib.Path("dest")),
+            mock.patch.object(lm, "link_one", lambda origin, dest, opts: linked.append(origin) or True),
+            mock.patch.object(lm, "generate_one", return_value=True),
+            mock.patch.object(lm, "report", lambda level, msg, opts: reports.append((level, msg))),
+        ):
+            self.assertEqual(lm.main(), 0)
+        return {p.relative_to(lm.REPO_DIR).as_posix() for p in linked}, reports
+
+    def test_gui_only_entries_are_skipped_in_wsl(self):
+        linked, reports = self.run_main(wsl=True)
+        self.assertEqual(linked, set(lm.LINKS) - lm.GUI_ONLY)
+        self.assertEqual(sorted(msg.split(":")[0] for level, msg in reports if level == "skip"), sorted(lm.GUI_ONLY))
+
+    def test_gui_only_entries_are_linked_outside_wsl(self):
+        linked, reports = self.run_main(wsl=False)
+        self.assertEqual(linked, set(lm.LINKS))
+        self.assertEqual(reports, [])
+
+    def test_gui_only_names_real_entries(self):
+        self.assertLessEqual(lm.GUI_ONLY, set(lm.LINKS))
+
+
 if __name__ == "__main__":
     unittest.main()

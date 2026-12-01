@@ -50,6 +50,15 @@ LINKS: dict[str, str | dict[str, str]] = {
     "languages/ghc": {ANY: ".ghc", "win32": "AppData/Roaming/ghc"},
 }
 
+# Entries of LINKS that only a desktop session reads. WSL skips them: it runs no window manager, and VS Code
+# connected through Remote - WSL reads the Windows User settings.
+GUI_ONLY = frozenset({
+    "editor/vscode/settings.json",
+    "editor/vscode/keybindings.json",
+    "editor/vscode/chatLanguageModels.json",
+    "gui/i3",
+})
+
 
 @dataclass(frozen=True)
 class Generated:
@@ -170,6 +179,19 @@ def platform_value(entry):
     if not isinstance(entry, dict):
         return entry
     return entry.get(sys.platform) or entry.get(ANY)
+
+
+def is_wsl() -> bool:
+    """True inside a WSL distro. The kernel release names Microsoft there even where WSL_DISTRO_NAME is unset
+    (systemd units, sudo)."""
+    if sys.platform != "linux":
+        return False
+    if os.environ.get("WSL_DISTRO_NAME"):
+        return True
+    try:
+        return "microsoft" in pathlib.Path("/proc/sys/kernel/osrelease").read_text().lower()
+    except OSError:
+        return False
 
 
 def resolve_dest(entry: str | dict[str, str]) -> pathlib.Path | None:
@@ -473,7 +495,11 @@ def main() -> int:
         enable_windows_ansi()
 
     failures = 0
+    skip_gui = is_wsl()
     for origin_rel, entry in ({} if generated_only else LINKS).items():
+        if skip_gui and origin_rel in GUI_ONLY:
+            report("skip", f"{origin_rel}: desktop-only, not linked in WSL", opts)
+            continue
         dest = resolve_dest(entry)
         if dest is None:
             report("skip", f"{origin_rel}: no destination for '{sys.platform}'", opts)
