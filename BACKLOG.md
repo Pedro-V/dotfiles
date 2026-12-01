@@ -4,8 +4,27 @@
   Windows profile stub into the real Documents folder and links VS Code's files one by one; a `~/.gitconfig`
   that links to `git/gitconfig` switches to the generated file by itself at shell start. An include-based
   `~/.gitconfig` still needs its own lines (paths, `safe.directory`, `sshCommand`) moved into
-  `~/.gitconfig.local` first; compare `git config --global --includes --list` before and after.
-  Gate: the next session on that machine.
+  `~/.gitconfig.local` first; compare `git config --global --includes --list` before and after. This includes
+  the WSL Arch clone (`.bashrc`, `.bash_profile`). Gate: the next session on that machine.
+- **Make the Windows profile stub portable across PCs.** The stub holds the absolute path
+  `C:\Users\minga\repos\dotfiles\...` and lives in OneDrive, which syncs it to every Windows PC on the account. A PC
+  whose clone is elsewhere would rewrite it, and the two PCs would fight over it through OneDrive. Next: when the
+  repository is under the home folder, have `link_maker.py` write `. (Join-Path $HOME 'repos\dotfiles\shell\...')`,
+  add a test, and regenerate. Gate: none; do it before a second Windows PC runs `link_maker.py`.
+- **Run the tests in CI.** `python -m unittest test_link_maker` and `Invoke-Pester tests` run only by hand. Next: a
+  GitHub Actions workflow running both on `windows-latest`, plus the unittest on `ubuntu-latest`, on every push.
+  Gate: none.
+- **Check link drift in the WSL clone too.** `DotfilesHealthCheck` runs `link_maker.py --dry-run` only for the
+  Windows clone. Next: when the distro is already running, also run it inside Arch
+  (`wsl.exe -d archlinux -- python3 <clone>/link_maker.py --dry-run --color never`) and report `[would]`/`[fail]`
+  lines. Gate: none.
+- **Confirm the health check's Arch branch.** Every run so far found Arch not running, so
+  `systemctl --failed` was never read. Next: run `windows\health-check.ps1 -Force -NoNotify` while Arch is running
+  and confirm an `arch:` line other than `skipped`, or none with `ok`. Gate: the next session with Arch running.
+- **Delete the 2026-12-01 link backups** once the linked files have worked for a week:
+  `OneDrive\Documentos\PowerShell\Microsoft.PowerShell_profile.ps1.bak-20261201-025012` (the September profile)
+  and, in `%APPDATA%\Code\User`, `settings.json.bak-20261201-025012` and
+  `chatLanguageModels.json.bak-20261201-025012`. Gate: on or after 2026-12-08.
 - **Check the `bashrc` startup check on Linux.** It passed only `bash -n` (2026-11-29). Next: touch
   `~/.gitconfig.local`, open a shell, and confirm `~/.gitconfig` is regenerated once and the next shell runs no
   Python. Gate: the next Linux session.
