@@ -19,7 +19,10 @@ $Stamp    = Join-Path $StateDir "wsl-compact-$Distro.txt"
 New-Item -ItemType Directory -Force -Path $LogDir, $StateDir | Out-Null
 
 function Write-Log([string]$Message) {
-  $line = '{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Message
+  # One entry per line, as health-check.ps1 only reads stamped lines: line breaks become spaces, and NULs
+  # (from UTF-16 command output) and other control characters are dropped.
+  $Message = ($Message -replace '[\r\n]+', ' ') -replace '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', ''
+  $line = '{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Message.Trim()
   Write-Host $line
   Add-Content -LiteralPath $Log -Value $line
 }

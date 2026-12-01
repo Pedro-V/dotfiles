@@ -27,8 +27,8 @@ are linked file by file, because its `User` folder also holds VS Code's own stat
 the desktop-only entries (VS Code's files and `gui/i3`): VS Code connected through Remote - WSL reads the Windows
 settings.
 
-Tests: `python -m unittest test_link_maker` and, for the profile's helpers, the health check's findings and
-`apply.ps1`'s WSL network parsing, `Invoke-Pester tests` (Pester 5, PowerShell 7). Dependabot keeps the CI workflow's actions current.
+Tests: `python -m unittest test_link_maker` and, for the profile's helpers, the health check's findings,
+`wsl-compact.ps1`'s logging and `apply.ps1`'s WSL network parsing, `Invoke-Pester tests` (Pester 5, PowerShell 7). Dependabot keeps the CI workflow's actions current.
 
 **WARNING:** Some configurations depend on the environment. For example, [my `vimrc`](editor/vim/vimrc)
 uses [`minpac`](https://github.com/k-takata/minpac) as package manager. This depends on having
