@@ -39,10 +39,6 @@
   installed games without re-downloading. Until then, uninstalling unplayed games frees the most space; the largest
   on 2026-12-01 were World of Warcraft (52 GB), LEGO Batman: Legacy of the Dark Knight (45 GB), Dispatch (23 GB)
   and Heroes of the Storm (15.5 GB). Gate: the user buys a drive, or picks games to remove.
-- **Account for the rest of "Installed apps".** Settings → Storage showed 278 GB on 2026-12-01; a folder scan placed
-  about 243 GB (games, WSL disk, Program Files, AppData, ProgramData). `C:\Program Files\WindowsApps` was not
-  measured because it needs admin rights. Next: read its size with local elevation; if that leaves a large gap,
-  compare against Settings → Apps → Installed apps sorted by size. Gate: none.
 - **Rebuild `moodle-src` before using the VPL staging setup again.** WSL `~/moodle-vpl-staging/moodle-src/moodle`
   (the Moodle tree bind-mounted at `/var/www/html`) was deleted on 2026-12-01, with its untracked `config.php` and
   plugin copies; the Postgres and moodledata Docker volumes remain. Next: clone `moodle/moodle` at the release recorded
