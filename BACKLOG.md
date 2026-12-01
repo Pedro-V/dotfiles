@@ -23,3 +23,42 @@
   Python. Gate: the next Linux session.
 - **Delete the `~/.gitconfig` backup** `~/.gitconfig.bak-20261129-072119` (the include-based file replaced by the
   generated one) once git has worked normally for a week. Gate: on or after 2026-12-06.
+- **Verify the WhatsApp Web storage fix in Firefox.** Its site data was cleared on 2026-12-01 and `user.js` caps
+  best-effort storage at 10 GB (2 GB per site). Next: after signing in again, confirm `permissions.sqlite` holds
+  `persistent-storage` = 2 (block) for `https://web.whatsapp.com`, and that byte 8 of
+  `storage/default/https+++web.whatsapp.com/.metadata-v2` is 0 (not persisted). Gate: the user has signed in.
+- **Watch WhatsApp Web at its 2 GB cap.** Unknown how it behaves when writes hit the quota. Next: check that its
+  storage stays at or under 2 GB and media still loads; if media fails, raise `fixedLimit` in
+  `windows/firefox-user.js` or drop the cap. Gate: on or after 2027-01-05, or when its storage nears 2 GB.
+- **Confirm the first weekly maintenance runs.** Next: in Arch, `journalctl -u fstrim -u paccache -u docker-image-prune
+  --since 2026-12-07` shows one successful run each; `%LOCALAPPDATA%\dotfiles\logs\nvidia-cache-clean.log` has a
+  2026-12-06 line; Settings → System → Storage → Storage Sense shows "Every week" (set through the registry only).
+  Gate: on or after 2026-12-08.
+- **Confirm the first scheduled WSL compaction.** `WslCompact` last compacted on 2026-12-01, so the next is due on
+  or after 2026-12-31. Next: `wsl-compact.log` has a `compacted` line, not `FAILED` or a run of `skipped`.
+  Gate: on or after 2027-01-02.
+- **Alert on silent task failures.** `NvidiaCacheClean` reported success for weeks while leaving 13.6 GB behind.
+  Fold into the link-drift task above: also notify on `FAILED` lines in `%LOCALAPPDATA%\dotfiles\logs\*.log`, a
+  non-zero `LastTaskResult` for `NvidiaCacheClean`/`WslCompact`, and `systemctl --failed` output in Arch.
+  Gate: the user approves the scheduled task.
+- **Test `windows/apply.ps1` and `arch/apply.sh` on a fresh install.** Both ran only on this machine, where
+  everything was already in place; the `search`, `wsl` and `debloat` modules were not re-run on 2026-12-01.
+  Gate: the next fresh Windows or Arch setup (or a throwaway VM).
+- **Silence WSL's NAT overlap warning.** WSL 3.0.5 warns on every start that its saved NAT range
+  (`172.17.144.0/20`) overlaps Docker's default. Docker now uses `10.200.0.0/24` (`arch/root/etc/docker/daemon.json`),
+  so it is cosmetic. Next: reset WSL's saved NAT network so it picks a range outside `172.17.0.0/16`.
+  Gate: the user approves (needs elevation); low priority.
+- **Revisit sparse VHDs when WSL drops "experimental".** On WSL 3.0.5, `--set-sparse` is still experimental, with
+  open reports of host-space leaks ([#42179](https://github.com/microsoft/WSL/issues/42179)) and corruption when
+  the host disk fills ([#41837](https://github.com/microsoft/WSL/issues/41837)). If both are fixed, sparse plus the
+  weekly `fstrim` could replace `WslCompact`. Also watch [#42381](https://github.com/microsoft/WSL/issues/42381)
+  (ext4 stall on 3.0.5); the 2.7.14 installer stays on the WSL releases page for a rollback. Gate: a WSL release.
+- **Move games to a second SSD.** Games use about 195 GB of the 475 GB C: drive. The ANV15-51 has a free M.2 2280
+  slot (PCIe Gen 3); 2 TB is safe, 4 TB is reported to work. Steam (Settings → Storage) and Battle.net can move
+  installed games without re-downloading. Gate: the user buys a drive.
+- **Decide on unused installs and leftovers.** Heroes of the Storm (15.5 GB); the 1.2 GB of upstream clones in WSL
+  `~/moodle-vpl-staging` (the setup is saved in `Pedro-V/moodle-vpl-staging`); the unmerged `feat/uploader-env-vars`
+  branch of `comp0197` (main is 55 commits ahead); the stray Vim swap file `editor/vim/aux/.swp` in the WSL clone
+  (2026-06-24, no file name). Gate: the user decides.
+- **Drop the `delete_repo` scope from `gh`.** It was added on 2026-12-01 to delete four repos. Next:
+  `gh auth refresh -h github.com -r delete_repo` (signs in through the browser). Gate: the user runs it.
