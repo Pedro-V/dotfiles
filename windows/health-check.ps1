@@ -23,12 +23,8 @@ $StateDir = Join-Path $env:LOCALAPPDATA 'dotfiles\state'
 $Log      = Join-Path $LogDir 'health-check.log'
 $Stamp    = Join-Path $StateDir 'health-check.txt'
 New-Item -ItemType Directory -Force -Path $LogDir, $StateDir | Out-Null
+. (Join-Path $PSScriptRoot 'log.ps1')
 
-function Write-Log([string]$Message) {
-  $line = '{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Message
-  Write-Host $line
-  Add-Content -LiteralPath $Log -Value $line
-}
 function Get-RunningDistros {
   # stdout only: a warning on stderr must not count as a running distro.
   $ErrorActionPreference = 'Continue'

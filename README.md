@@ -28,7 +28,7 @@ the desktop-only entries (VS Code's files and `gui/i3`): VS Code connected throu
 settings.
 
 Tests: `python -m unittest test_link_maker` and, for the profile's helpers, the health check's findings,
-`wsl-compact.ps1`'s logging and `apply.ps1`'s WSL network parsing, `Invoke-Pester tests` (Pester 5, PowerShell 7). Dependabot keeps the CI workflow's actions current.
+the scheduled scripts' shared `Write-Log` (`windows/log.ps1`), `wsl-compact.ps1` and `apply.ps1`'s WSL network parsing, `Invoke-Pester tests` (Pester 5, PowerShell 7). Dependabot keeps the CI workflow's actions current.
 
 **WARNING:** Some configurations depend on the environment. For example, [my `vimrc`](editor/vim/vimrc)
 uses [`minpac`](https://github.com/k-takata/minpac) as package manager. This depends on having

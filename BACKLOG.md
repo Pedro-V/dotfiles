@@ -43,11 +43,6 @@
   about 243 GB (games, WSL disk, Program Files, AppData, ProgramData). `C:\Program Files\WindowsApps` was not
   measured because it needs admin rights. Next: read its size with local elevation; if that leaves a large gap,
   compare against Settings → Apps → Installed apps sorted by size. Gate: none.
-- **Share one `Write-Log` across the scheduled scripts.** `health-check.ps1`, `nvidia-cache-clean.ps1` and
-  `wsl-compact.ps1` each define their own; only `wsl-compact.ps1`'s keeps an entry on one stamped line (line breaks
-  to spaces, NULs and control characters dropped), which `Get-LogFindings` relies on. Next: move it to a
-  dot-sourced `windows/log.ps1` (ASCII-only for Windows PowerShell 5.1), point the three scripts at it, and move its
-  tests from `tests/WslCompact.Tests.ps1`. Gate: none.
 - **Rebuild `moodle-src` before using the VPL staging setup again.** WSL `~/moodle-vpl-staging/moodle-src/moodle`
   (the Moodle tree bind-mounted at `/var/www/html`) was deleted on 2026-12-01, with its untracked `config.php` and
   plugin copies; the Postgres and moodledata Docker volumes remain. Next: clone `moodle/moodle` at the release recorded

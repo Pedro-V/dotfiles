@@ -13,14 +13,8 @@ param(
   [version]$InstalledVersion
 )
 
-$LogDir = Join-Path $env:LOCALAPPDATA 'dotfiles\logs'
-$Log = Join-Path $LogDir 'nvidia-cache-clean.log'
-function Write-Log([string]$Message) {
-  Write-Host $Message
-  if ($WhatIfPreference) { return }
-  New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-  Add-Content -LiteralPath $Log -Value ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Message.Trim())
-}
+$Log = Join-Path $env:LOCALAPPDATA 'dotfiles\logs\nvidia-cache-clean.log'
+. (Join-Path $PSScriptRoot 'log.ps1')
 
 function Get-InstalledDriverVersion {
   $keys = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
@@ -71,16 +65,16 @@ foreach ($channel in 'grd', 'crd') {
     $version = Get-PackageVersion $packageDir $unpackedDir
     $bytes = (Get-DirBytes $packageDir) + (Get-DirBytes $unpackedDir)
     $label = '{0}\{1} ({2}, {3:N2} GB)' -f $channel, $id, $(if ($version) { $version } else { 'version unknown' }), ($bytes / 1GB)
-    if (-not $version) { Write-Log "  keep    $label"; continue }
-    if ([version]$version -gt $InstalledVersion) { Write-Log "  keep    $label - newer than installed"; continue }
+    if (-not $version) { Write-Log "keep    $label"; continue }
+    if ([version]$version -gt $InstalledVersion) { Write-Log "keep    $label - newer than installed"; continue }
     if ($PSCmdlet.ShouldProcess($label, 'Delete')) {
       foreach ($dir in $packageDir, $unpackedDir) {
         if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -EA SilentlyContinue }
       }
       if ((Test-Path -LiteralPath $packageDir) -or (Test-Path -LiteralPath $unpackedDir)) {
-        Write-Log "  FAILED to fully delete $label"
+        Write-Log "FAILED to fully delete $label"
       } else {
-        Write-Log "  deleted $label"
+        Write-Log "deleted $label"
         $freed += $bytes
       }
     }

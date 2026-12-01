@@ -36,6 +36,7 @@ Scheduled tasks log what they delete, compact, skip or fail to `%LOCALAPPDATA%\d
 | `nvidia-cache-clean.ps1` | Standalone NVIDIA driver-download cleaner (also run by the weekly task; `-WhatIf` previews) |
 | `wsl-compact.ps1` | WSL disk compaction (run by the `WslCompact` task; `-Force` ignores the 30-day interval) |
 | `health-check.ps1` | Weekly health check (run daily by the `DotfilesHealthCheck` task; `-Force` ignores the 7-day interval, `-NoNotify` shows no message) |
+| `log.ps1` | `Write-Log`, dot-sourced by the three scheduled scripts: one stamped line per entry, the format the health check reads |
 | `firefox-user.js` | Firefox prefs installed by the `firefox` module |
 | `search-no-web-results.reg` | The search registry keys (imported by the `search` module) |
 | `revert.reg` | Undo the search tweak → stock Windows search |
