@@ -6,9 +6,6 @@
   `~/.gitconfig` still needs its own lines (paths, `safe.directory`, `sshCommand`) moved into
   `~/.gitconfig.local` first; compare `git config --global --includes --list` before and after. The Windows PC and
   its WSL Arch clone are done. Gate: the next session on another machine.
-- **Confirm the first CI run.** `.github/workflows/tests.yml` has not run yet. Next: after the next push, check that
-  `gh run list --workflow tests.yml` shows all three jobs green (the `ubuntu-latest` job is the first run on Python
-  3.10). Gate: the next push.
 - **Delete the 2026-12-01 link backups** once the linked files have worked for a week:
   `OneDrive\Documentos\PowerShell\Microsoft.PowerShell_profile.ps1.bak-20261201-025012` (the September profile)
   and, in `%APPDATA%\Code\User`, `settings.json.bak-20261201-025012` and
