@@ -55,3 +55,8 @@
   `question/type/vplquestion`, recreate `config.php` from the `db` service in `docker-compose.yml` (mode 644), and
   remove the root-owned `vplharness_src` leftovers there (`sudo`; identical to the tracked copies). Then add these
   steps to that repo's `NOTES.md`. Gate: the staging setup is needed.
+- **Check a real paste of `Copy-MarkdownAsHtml` in Teams and Outlook.** `2a700b0` puts an empty paragraph
+  (`<p>&nbsp;</p>`) between blocks and escapes raw HTML; only the HTML output was tested (Pester). *Inference*:
+  Teams keeps the empty paragraph, and Outlook may show a double gap because it also adds `<p>` margins. Next: paste
+  a message with paragraphs, a list and `<data>` into each. If Outlook doubles the gap, add a `-Target Teams|Outlook`
+  parameter that leaves out the empty paragraph for Outlook. Gate: the next message pasted with it.
