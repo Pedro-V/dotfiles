@@ -13,6 +13,7 @@ param(
 # ============ EDITABLE CONFIG ============
 $WslMemory = '6GB'      # WSL2 RAM cap
 $WslSwap   = '2GB'
+$WslNatNetwork = '172.29.144.0/20'  # outside Docker's 172.17.0.0/16 and this PC's LAN and VPN routes
 $DebloatAppx = @(       # Store apps to remove + deprovision (edit freely)
   'YourPhone','CrossDevice','GamingApp','MicrosoftOfficeHub',
   'GetHelp','BingNews','BingWeather','SolitaireCollection','Clipchamp',
@@ -47,6 +48,43 @@ autoMemoryReclaim=gradual
 "@
   Set-Content -Path "$env:USERPROFILE\.wslconfig" -Value $content -Encoding ASCII
   Write-Host "  wrote $env:USERPROFILE\.wslconfig (takes effect on next 'wsl --shutdown')"
+  Set-WslNatNetwork
+}
+
+# WSL keeps its NAT range in the registry and in a saved HNS network, and reuses both at start, rewriting the
+# registry from the network. A range inside Docker's default 172.17.0.0/16 makes WSL warn at every start, so
+# both are reset to $WslNatNetwork. The saved network can only be deleted while no distro is running.
+function Set-WslNatNetwork {
+  Step "WSL: NAT network $WslNatNetwork"
+  $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss'
+  $gateway = ($WslNatNetwork -replace '\.\d+/\d+$', '.1')
+  $saved = @()
+  $current = $null
+  foreach ($line in @(hnsdiag.exe list networks 2>$null)) {
+    if ($line -match '^\s*Network\s*:\s*(\S+)') { $current = @{ Id = $Matches[1] }; $saved += $current }
+    elseif ($current -and $line -match '^\s*Name\s*:\s*(.+?)\s*$') { $current.Name = $Matches[1] }
+    elseif ($current -and $line -match '^\s*Subnet Address\s*:\s*(\S+)') { $current.Subnet = $Matches[1] }
+  }
+  $stale = @($saved | Where-Object { $_.Name -like 'WSL*' -and $_.Subnet -ne $WslNatNetwork })
+  if (-not $stale -and (Get-ItemProperty $key -EA SilentlyContinue).NatNetwork -eq $WslNatNetwork) {
+    Write-Host '  already set'; return
+  }
+  $env:WSL_UTF8 = '1'
+  $distros = @(wsl.exe --list --quiet 2>$null | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+  $running = @(wsl.exe --list --running --quiet 2>$null | ForEach-Object { "$_".Trim() } | Where-Object { $distros -contains $_ })
+  if ($stale -and $running) {
+    Write-Host "  skipped: a distro is running; run 'wsl --shutdown', then '.\apply.ps1 -Modules wsl'" -ForegroundColor Yellow
+    return
+  }
+  foreach ($n in $stale) {
+    hnsdiag.exe delete networks $n.Id | Out-Null
+    Write-Host "  deleted saved network '$($n.Name)' ($($n.Subnet))"
+  }
+  if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }  # -Force on an existing key deletes its values
+  Set-ItemProperty $key -Name NatNetwork -Value $WslNatNetwork
+  Set-ItemProperty $key -Name NatGatewayIpAddress -Value $gateway
+  Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -Name NatIpAddress -EA SilentlyContinue
+  Write-Host "  set $WslNatNetwork (gateway $gateway); applies at the next WSL start"
 }
 
 function Invoke-Debloat {

@@ -17,7 +17,7 @@ Every module is idempotent (safe to re-run). Some changes (WSL, search) fully ap
 | Module | What it does | Portable? |
 |---|---|---|
 | `search` | Disables Bing/web results in Start-menu search (local search unaffected) | ✅ any Win11 |
-| `wsl` | Writes `~/.wslconfig` — caps WSL2 RAM (`6GB`) + auto memory-reclaim | ✅ any machine w/ WSL |
+| `wsl` | Writes `~/.wslconfig` — caps WSL2 RAM (`6GB`) + auto memory-reclaim — and pins WSL's NAT network to `172.29.144.0/20`, outside Docker's default `172.17.0.0/16` (needs no distro running) | ✅ any machine w/ WSL |
 | `debloat` | Removes **and deprovisions** a list of Store bloat apps (Xbox app, Phone Link, Office nag, Get Help, Bing News/Weather, Solitaire, Clipchamp, Feedback Hub, Quick Assist) | ✅ list is editable |
 | `nvidia` | Deletes NVIDIA App driver downloads (about 4 GB per driver) once that driver or a newer one is installed, now **and** weekly | ✅ if NVIDIA present |
 | `storage-sense` | Turns Storage Sense on, runs it weekly and empties Recycle Bin items older than 30 days (by default it only runs when the disk is nearly full) | ✅ any Win11 |
