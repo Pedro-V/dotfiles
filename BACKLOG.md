@@ -47,7 +47,3 @@
   `question/type/vplquestion`, recreate `config.php` from the `db` service in `docker-compose.yml` (mode 644), and
   remove the root-owned `vplharness_src` leftovers there (`sudo`; identical to the tracked copies). Then add these
   steps to that repo's `NOTES.md`. Gate: the staging setup is needed.
-- **Remove the GUI links in Arch.** `link_maker.py` now skips desktop-only entries in WSL, but the Arch clone still
-  has `~/.config/i3` and `~/.config/Code/User/{settings,keybindings,chatLanguageModels}.json` links from earlier runs.
-  Next: once the Arch clone has pulled the change, delete those links and confirm `python3 link_maker.py --dry-run`
-  shows them as `[skip]`. Gate: the change is pushed.
