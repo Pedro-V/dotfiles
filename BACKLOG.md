@@ -6,21 +6,9 @@
   `~/.gitconfig` still needs its own lines (paths, `safe.directory`, `sshCommand`) moved into
   `~/.gitconfig.local` first; compare `git config --global --includes --list` before and after. The Windows PC and
   its WSL Arch clone are done. Gate: the next session on another machine.
-- **Delete the 2026-12-01 link backups** once the linked files have worked for a week:
-  `OneDrive\Documentos\PowerShell\Microsoft.PowerShell_profile.ps1.bak-20261201-025012` (the September profile)
-  and, in `%APPDATA%\Code\User`, `settings.json.bak-20261201-025012` and
-  `chatLanguageModels.json.bak-20261201-025012`. Gate: on or after 2026-12-08.
-- **Delete the `~/.gitconfig` backup** `~/.gitconfig.bak-20261129-072119` (the include-based file replaced by the
-  generated one) once git has worked normally for a week. Gate: on or after 2026-12-06.
 - **Watch WhatsApp Web at its 2 GB cap.** Unknown how it behaves when writes hit the quota. Next: check that its
   storage stays at or under 2 GB and media still loads; if media fails, raise `fixedLimit` in
   `windows/firefox-user.js` or drop the cap. Gate: on or after 2027-01-05, or when its storage nears 2 GB.
-- **Confirm the first weekly maintenance runs.** Next: in Arch, `journalctl -u fstrim -u paccache -u docker-image-prune
-  --since 2026-12-07` shows one successful run each; `%LOCALAPPDATA%\dotfiles\logs\nvidia-cache-clean.log` has a
-  2026-12-06 line; Settings → System → Storage → Storage Sense shows "Every week" (set through the registry only).
-  `DotfilesHealthCheck` has a second check in `health-check.log` (first one ran by hand on 2026-12-01), its first
-  with the WSL NAT and stale-VM checks: an `ok` line, or findings with no `wsl nat:`, `vm:` or `FAILED` line.
-  Gate: on or after 2026-12-08.
 - **Confirm the first scheduled WSL compaction.** `WslCompact` last compacted on 2026-12-01, so the next is due on
   or after 2026-12-31. Next: `wsl-compact.log` has a `compacted` line, not `FAILED` or a run of `skipped`.
   Gate: on or after 2027-01-02.
