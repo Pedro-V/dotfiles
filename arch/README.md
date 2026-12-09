@@ -16,7 +16,7 @@ match), and enables the timers. Re-run it after editing any file here.
 | `systemd/journald.conf.d/size.conf` | Caps the systemd journal at 200 MB |
 | `systemd/system/docker-image-prune.{service,timer}` | Weekly: removes Docker images that no container uses and are older than 30 days. Starts Docker for the run, since `docker.service` is not enabled at boot |
 | `docker/daemon.json` | Moves Docker's bridge (`10.200.0.0/24`) and new networks (`10.201.0.0/16`) out of its default `172.17.0.0/16`, where WSL can also place its NAT network (`windows/apply.ps1 -Modules wsl` pins that elsewhere) |
-| `systemd/system/fstrim.{timer,service}.d/wsl.conf` (WSL only) | Lets the weekly `fstrim.timer` run under WSL, which systemd treats as a container. Trimming lets `wsl --manage <distro> --compact` return freed space to Windows (see `windows/wsl-compact.ps1`) |
+| `systemd/system/fstrim.{timer,service}.d/wsl.conf` (WSL only) | Lets the weekly `fstrim.timer` run under WSL, which systemd treats as a container, and runs a missed week at boot rather than up to 100 minutes later, since WSL stops an idle distro within seconds. Trimming lets `wsl --manage <distro> --compact` return freed space to Windows (see `windows/wsl-compact.ps1`) |
 
 Each timer run is logged in the journal:
 

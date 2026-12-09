@@ -12,6 +12,18 @@
 - **Confirm the first scheduled WSL compaction.** `WslCompact` last compacted on 2026-12-01, so the next is due on
   or after 2026-12-31. Next: `wsl-compact.log` has a `compacted` line, not `FAILED` or a run of `skipped`.
   Gate: on or after 2027-01-02.
+- **Confirm fstrim runs at a real Arch boot.** `b88fb7c` set `RandomizedDelaySec=0`; it was checked only by
+  restarting the timer on 2026-12-08. Next: `journalctl -u fstrim --since 2026-12-14` shows a run within a minute of
+  the first boot after Monday 2026-12-14. Gate: on or after 2026-12-15.
+- **Make the health check see Arch timers that never fire.** It reads only `systemctl --failed`, so a timer that
+  never runs (fstrim, until 2026-12-08) stays invisible, and it reads Arch only when the distro happens to be
+  running at check time, which WSL's idle shutdown makes rare. Next: a boot-time service in Arch writes its status
+  (failed units, each weekly timer's last trigger, link drift) to `%LOCALAPPDATA%\dotfiles\state\arch-status.txt`
+  through `/mnt/c`; the Windows check reads that file and reports a timer not triggered for 8 days, failed units,
+  or a status older than 14 days. Gate: none.
+- **Report clones out of step with `origin`.** Two commits sat unpushed after the 2026-12-01 session and surfaced
+  only when a push was rejected on 2026-12-08. Next: the health check runs `git fetch` and reports a Windows or Arch
+  clone that is ahead of or behind `origin/main`, or has uncommitted changes. Gate: none.
 - **Test `windows/apply.ps1` and `arch/apply.sh` on a fresh install.** Both ran only on this machine, where
   everything was already in place; the `search`, `wsl` and `debloat` modules were not re-run on 2026-12-01, and the
   `wsl` module's NAT step has only run where the network was already set, and not since its `hnsdiag` parsing moved
