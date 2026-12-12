@@ -51,3 +51,12 @@
   Teams keeps the empty paragraph, and Outlook may show a double gap because it also adds `<p>` margins. Next: paste
   a message with paragraphs, a list and `<data>` into each. If Outlook doubles the gap, add a `-Target Teams|Outlook`
   parameter that leaves out the empty paragraph for Outlook. Gate: the next message pasted with it.
+- **Confirm HotS plays smoothly on DEBOASTAY2G.** The 5 GHz radio of the Claro router stalls every 5 s; the
+  2.4 GHz network measured clean (`notes/network.md`), but not yet during a match. Next: play a match on
+  DEBOASTAY2G; if it still feels sluggish every ~30 s, rerun the 200 ms gateway probe during the match. Gate: the
+  next match.
+- **Fix or route around the router's 5 GHz stalls.** Next: restart the router, then rerun the probe on DEBOASTAY5G.
+  Stalls back at once mean firmware or settings: in the web UI turn off band steering ("Wi-Fi unificado"/smart
+  connect) and fix the 5 GHz channel (36 or 44) at 80 MHz; if that fails, ask Claro (106 21) for a firmware update
+  or a swap. Stalls gone mean state built up over uptime: report it to Claro anyway. Until fixed, game on
+  DEBOASTAY2G or a cable. Gate: the user restarts the router or logs in.
