@@ -12,9 +12,6 @@
 - **Confirm the first scheduled WSL compaction.** `WslCompact` last compacted on 2026-12-01, so the next is due on
   or after 2026-12-31. Next: `wsl-compact.log` has a `compacted` line, not `FAILED` or a run of `skipped`.
   Gate: on or after 2027-01-02.
-- **Confirm fstrim runs at a real Arch boot.** `b88fb7c` set `RandomizedDelaySec=0`; it was checked only by
-  restarting the timer on 2026-12-08. Next: `journalctl -u fstrim --since 2026-12-14` shows a run within a minute of
-  the first boot after Monday 2026-12-14. Gate: on or after 2026-12-15.
 - **Make the health check see Arch timers that never fire.** It reads only `systemctl --failed`, so a timer that
   never runs (fstrim, until 2026-12-08) stays invisible, and it reads Arch only when the distro happens to be
   running at check time, which WSL's idle shutdown makes rare. Next: a boot-time service in Arch writes its status
