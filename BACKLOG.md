@@ -19,7 +19,8 @@
   through `/mnt/c`; the Windows check reads that file and reports a timer not triggered for 8 days, failed units,
   or a status older than 14 days. Gate: none.
 - **Report clones out of step with `origin`.** Two commits sat unpushed after the 2026-12-01 session and surfaced
-  only when a push was rejected on 2026-12-08. Next: the health check runs `git fetch` and reports a Windows or Arch
+  only when a push was rejected on 2026-12-08. It recurred on 2026-12-15: the Windows clone was 3 commits ahead
+  from two earlier sessions, and the Arch clone was 3 behind until it was pulled by hand. Next: the health check runs `git fetch` and reports a Windows or Arch
   clone that is ahead of or behind `origin/main`, or has uncommitted changes. Gate: none.
 - **Test `windows/apply.ps1` and `arch/apply.sh` on a fresh install.** Both ran only on this machine, where
   everything was already in place; the `search`, `wsl` and `debloat` modules were not re-run on 2026-12-01, and the
