@@ -20,8 +20,9 @@
   or a status older than 14 days. Gate: none.
 - **Report clones out of step with `origin`.** Two commits sat unpushed after the 2026-12-01 session and surfaced
   only when a push was rejected on 2026-12-08. It recurred on 2026-12-15: the Windows clone was 3 commits ahead
-  from two earlier sessions, and the Arch clone was 3 behind until it was pulled by hand. Next: the health check runs `git fetch` and reports a Windows or Arch
-  clone that is ahead of or behind `origin/main`, or has uncommitted changes. Gate: none.
+  from two earlier sessions, and the Arch clone was 3 behind until it was pulled by hand. `AGENTS.md` now has
+  agents push after each commit. Next: the health check runs `git fetch` and reports a Windows or Arch clone that
+  is ahead of or behind `origin/main`, or has uncommitted changes. Gate: none.
 - **Test `windows/apply.ps1` and `arch/apply.sh` on a fresh install.** Both ran only on this machine, where
   everything was already in place; the `search`, `wsl` and `debloat` modules were not re-run on 2026-12-01, and the
   `wsl` module's NAT step has only run where the network was already set, and not since its `hnsdiag` parsing moved
