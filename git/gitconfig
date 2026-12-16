@@ -1,6 +1,9 @@
 [user]
   name = Pedro-V
-	email = mingas62@hotmail.com
+	# No e-mail here: each clone sets its own (git config --local user.email ...), or a machine sets a default in
+	# ~/.gitconfig.local. On a work PC a shared default leaked the personal address into the employer's repositories;
+	# with useConfigOnly a clone without one refuses to commit instead.
+	useConfigOnly = true
 [ui "color"]
 	ui = always
 [color]

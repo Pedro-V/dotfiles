@@ -17,6 +17,11 @@ so an edit or a pull takes effect in the next shell. It refuses to overwrite a `
 source, then run `link_maker.py` (or pass `--overwrite-all` to drop it). A `~/.gitconfig` that is a symlink into
 `git/gitconfig` holds nothing of its own, so `link_maker.py` (including the shell-start run) replaces it without asking.
 
+The shared `git/gitconfig` sets no `user.email` and sets `user.useConfigOnly`, so git refuses to commit in a clone
+that has no e-mail of its own. Give each clone its identity (`git config --local user.email ...`), or put a default
+`[user] email` in a machine's `~/.gitconfig.local` where every clone should use the same one. An empty `email =`
+there doesn't help: git then commits with an empty address.
+
 On Windows the PowerShell profile is a stub too: `link_maker.py` writes a one-line `Microsoft.PowerShell_profile.ps1`
 into the real Documents folder (read from the registry, often inside OneDrive, which does not sync symlinks reliably)
 that dot-sources `shell/Microsoft.PowerShell_profile.ps1` from this repository. When the clone is inside the home
