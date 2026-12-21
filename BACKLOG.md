@@ -77,3 +77,6 @@
   connect) and fix the 5 GHz channel (36 or 44) at 80 MHz; if that fails, ask Claro (106 21) for a firmware update
   or a swap. Stalls gone mean state built up over uptime: report it to Claro anyway. Until fixed, game on
   DEBOASTAY2G or a cable. Gate: the user restarts the router or logs in.
+- **Delete the stale `.gitmodules`.** It names `editor/vim/pack/minpac/opt/minpac`, which is no longer a submodule in the
+  index. Next: decide whether Vim still needs minpac; if so, add it again over `https://`, so that a machine without a
+  GitHub key can clone it. Gate: none.
