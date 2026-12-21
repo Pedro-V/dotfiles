@@ -1,8 +1,8 @@
 # Weekly health check: alerts with a desktop message when the dotfiles links drift or a maintenance task fails.
 # Checks: link_maker.py --dry-run, FAILED lines in the task logs, the NvidiaCacheClean and WslCompact task results,
-# WSL's NAT network against apply.ps1's $WslNatNetwork, VirtualBox VMs powered off for $VmIdleDays days, and, in
-# the Arch distro, link_maker.py --dry-run of its clone and failed systemd units (only when the distro is already
-# running; it is never started).
+# WSL's NAT network against apply.ps1's $WslNatNetwork, VirtualBox VMs powered off for $VmIdleDays days, clones out
+# of step with origin/main, and, in the Arch distro, link drift, failed systemd units and weekly timers that do not
+# run. The distro is never started: arch/status.sh writes its state to state\arch-status.txt at each boot.
 # apply.ps1 registers this to run daily; a check runs when 7 days have passed since the last completed one.
 # Log: %LOCALAPPDATA%\dotfiles\logs\health-check.log (one line per finding, or one ok line).
 # -Force ignores the interval. -NoNotify prints and logs the findings without showing a message box.
@@ -25,11 +25,13 @@ $Stamp    = Join-Path $StateDir 'health-check.txt'
 New-Item -ItemType Directory -Force -Path $LogDir, $StateDir | Out-Null
 . (Join-Path $PSScriptRoot 'log.ps1')
 
-function Get-RunningDistros {
-  # stdout only: a warning on stderr must not count as a running distro.
+function Get-Distros([switch]$Running) {
+  # stdout only: a warning on stderr must not count as a distro.
   $ErrorActionPreference = 'Continue'
+  if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return @() }
   $env:WSL_UTF8 = '1'
-  @(& wsl.exe --list --running --quiet 2>$null | ForEach-Object { ("$_" -replace "`0", '').Trim() } | Where-Object { $_ })
+  $wslArgs = @('--list', '--quiet') + $(if ($Running) { '--running' })
+  @(& wsl.exe @wslArgs 2>$null | ForEach-Object { ("$_" -replace "`0", '').Trim() } | Where-Object { $_ })
 }
 function Test-ConsoleSession {
   # `query session` marks the current session with '>'. A box sent to a disconnected session is lost.
@@ -141,17 +143,80 @@ function Get-StaleVmFindings([int]$Days, $VBoxManage = (Join-Path $env:ProgramFi
   $found
 }
 
-function Get-ArchFindings {
-  if ((Get-RunningDistros) -notcontains $Distro) { Write-Log 'arch: skipped, not running'; return @() }
+# Compares HEAD of the Windows clone with origin/main after a fetch, and looks for uncommitted changes.
+function Get-CloneFindings([string]$Path) {
   $ErrorActionPreference = 'Continue'
-  $env:WSL_UTF8 = '1'
+  $env:GIT_TERMINAL_PROMPT = '0'
   $found = @()
-  $out = @(& wsl.exe -d $Distro --cd '~' -- python3 "$DistroRepo/link_maker.py" --dry-run --color never 2>&1 |
-    ForEach-Object { "$_" -replace "`0", '' })
-  $found += Select-LinkFindings $out $LASTEXITCODE 'arch links'
-  $out = (& wsl.exe -d $Distro -- systemctl --failed --plain --no-legend 2>&1 | ForEach-Object { "$_" } | Out-String) -replace "`0", ''
-  if ($LASTEXITCODE -ne 0) { return $found + @("arch: systemctl --failed exited ${LASTEXITCODE}: $($out.Trim())") }
-  $found + @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { "arch: failed unit $_" })
+  $ssh = "$(& git -C $Path config core.sshCommand)"
+  if (-not $ssh) { $ssh = 'ssh' }
+  # BatchMode: a key that asks for a passphrase fails instead of waiting for input nobody sees.
+  $out = @(& git -C $Path -c "core.sshCommand=$ssh -o BatchMode=yes" fetch --quiet origin 2>&1 | ForEach-Object { "$_" })
+  if ($LASTEXITCODE -ne 0) { $found += "clone windows: git fetch exited ${LASTEXITCODE}: $(Limit-Text ($out -join ' ').Trim())" }
+  $found += Compare-CloneHead $Path 'HEAD' 'windows'
+  $changed = @(& git -C $Path status --porcelain 2>$null | Where-Object { $_ }).Count
+  if ($changed) { $found += "clone windows: $changed uncommitted change(s)" }
+  $found
+}
+
+# $Commit may come from another clone, so it can be missing from the repository at $Path: it was never pushed.
+function Compare-CloneHead([string]$Path, [string]$Commit, [string]$Name) {
+  $ErrorActionPreference = 'Continue'
+  & git -C $Path cat-file -e "$Commit^{commit}" 2>$null
+  if ($LASTEXITCODE -ne 0) { return @("clone ${Name}: HEAD $Commit is not on origin/main; push it") }
+  $counts = "$(& git -C $Path rev-list --left-right --count "$Commit...origin/main" 2>$null)"
+  if ($counts -notmatch '^(\d+)\s+(\d+)$') { return @("clone ${Name}: could not compare HEAD with origin/main") }
+  $ahead = [int]$Matches[1]; $behind = [int]$Matches[2]
+  if ($ahead) { "clone ${Name}: $ahead commit(s) ahead of origin/main" }
+  if ($behind) { "clone ${Name}: $behind commit(s) behind origin/main" }
+}
+
+# Reads the file that arch/status.sh writes at every boot of the distro.
+function Get-ArchStatusFindings([string]$File, [string]$Path, [int]$TimerDays = 8, [int]$StatusDays = 14,
+                                [datetime]$Now = (Get-Date)) {
+  if (-not (Test-Path -LiteralPath $File)) {
+    return @("arch: no status file; run 'sudo sh arch/apply.sh' in the distro")
+  }
+  $status = @{ timer = @(); failed = @(); link = @() }
+  foreach ($line in Get-Content -LiteralPath $File -Encoding UTF8) {
+    $key, $value = $line -split '=', 2
+    if ($key -in 'timer', 'failed', 'link') { $status[$key] += $value } else { $status[$key] = $value }
+  }
+  if ("$($status.generated)" -notmatch '^\d+$' -or "$($status.link_exit)" -notmatch '^\d+$') {
+    return @("arch: status file $File is incomplete")
+  }
+  $written = [DateTimeOffset]::FromUnixTimeSeconds([long]$status.generated)
+  $found = @()
+  if (([DateTimeOffset]$Now) - $written -gt [TimeSpan]::FromDays($StatusDays)) {
+    $found += 'arch: status last written {0:yyyy-MM-dd}, over {1} days ago' -f $written.LocalDateTime, $StatusDays
+  }
+  # Measured from the time of the status: a timer cannot run while the distro is stopped.
+  foreach ($entry in $status.timer) {
+    $unit, $last = $entry -split ' ', 2
+    if ([long]$last -eq 0) { $found += "arch: $unit has never run"; continue }
+    $ran = [DateTimeOffset]::FromUnixTimeSeconds([long]$last)
+    if ($written - $ran -gt [TimeSpan]::FromDays($TimerDays)) {
+      $found += 'arch: {0} last ran {1:yyyy-MM-dd}, over {2} days before the status' -f $unit, $ran.LocalDateTime, $TimerDays
+    }
+  }
+  $found += @($status.failed | ForEach-Object { "arch: failed unit $_" })
+  $found += Select-LinkFindings $status.link ([int]$status.link_exit) 'arch links'
+  $found += Compare-CloneHead $Path $status.head 'arch'
+  if ([int]$status.dirty) { $found += "clone arch: $($status.dirty) uncommitted change(s)" }
+  $found
+}
+
+function Get-ArchFindings {
+  if ((Get-Distros) -notcontains $Distro) { return @() }
+  $file = Join-Path $StateDir 'arch-status.txt'
+  if ((Get-Distros -Running) -contains $Distro) {
+    # The boot-time status of a distro that is up can be days old, so write a new one.
+    $ErrorActionPreference = 'Continue'
+    $target = "$(& wsl.exe -d $Distro -- wslpath -u ($file -replace '\\', '/') 2>$null)".Trim()
+    $out = @(& wsl.exe -d $Distro --cd '~' -- sh "$DistroRepo/arch/status.sh" $target 2>&1 | ForEach-Object { "$_" -replace "`0", '' })
+    if ($LASTEXITCODE -ne 0) { "arch: status.sh exited ${LASTEXITCODE}: $(Limit-Text ($out -join ' ').Trim())" }
+  }
+  Get-ArchStatusFindings $file $Repo
 }
 
 function Limit-Text([string]$Text, [int]$Max = 240) {
@@ -187,6 +252,7 @@ try {
   $findings += Get-TaskFindings
   $findings += Get-WslNatFindings (Get-PinnedWslNatNetwork)
   $findings += Get-StaleVmFindings $VmIdleDays
+  $findings += Get-CloneFindings $Repo  # fetches origin/main, which the Arch clone is compared with
   $findings += Get-ArchFindings
 
   if ($findings.Count -eq 0) {

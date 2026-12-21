@@ -12,27 +12,17 @@
 - **Confirm the first scheduled WSL compaction.** `WslCompact` last compacted on 2026-12-01, so the next is due on
   or after 2026-12-31. Next: `wsl-compact.log` has a `compacted` line, not `FAILED` or a run of `skipped`.
   Gate: on or after 2027-01-02.
-- **Make the health check see Arch timers that never fire.** It reads only `systemctl --failed`, so a timer that
-  never runs (fstrim, until 2026-12-08) stays invisible, and it reads Arch only when the distro happens to be
-  running at check time, which WSL's idle shutdown makes rare. Next: a boot-time service in Arch writes its status
-  (failed units, each weekly timer's last trigger, link drift) to `%LOCALAPPDATA%\dotfiles\state\arch-status.txt`
-  through `/mnt/c`; the Windows check reads that file and reports a timer not triggered for 8 days, failed units,
-  or a status older than 14 days. Gate: none.
-- **Report clones out of step with `origin`.** Two commits sat unpushed after the 2026-12-01 session and surfaced
-  only when a push was rejected on 2026-12-08. It recurred on 2026-12-15: the Windows clone was 3 commits ahead
-  from two earlier sessions, and the Arch clone was 3 behind until it was pulled by hand. `AGENTS.md` now has
-  agents push after each commit. Next: the health check runs `git fetch` and reports a Windows or Arch clone that
-  is ahead of or behind `origin/main`, or has uncommitted changes. Gate: none.
-- **Test `windows/apply.ps1` and `arch/apply.sh` on a fresh install.** Both ran only on this machine, where
-  everything was already in place; the `search`, `wsl` and `debloat` modules were not re-run on 2026-12-01, and the
-  `wsl` module's NAT step has only run where the network was already set, and not since its `hnsdiag` parsing moved
-  into `Select-StaleWslNetwork` (covered by Pester tests on real `hnsdiag` output).
-  Gate: the next fresh Windows or Arch setup (or a throwaway VM).
+- **Test `windows/apply.ps1` on a fresh install.** It ran only on this machine, where everything was already in
+  place; the `search`, `wsl` and `debloat` modules were not re-run on 2026-12-01, and the `wsl` module's NAT step has
+  only run where the network was already set, and not since its `hnsdiag` parsing moved into `Select-StaleWslNetwork`
+  (covered by Pester tests on real `hnsdiag` output). `arch/apply.sh` passed on a fresh WSL distro on 2026-12-21.
+  Gate: the next fresh Windows setup (or a throwaway VM).
 - **Revisit sparse VHDs when WSL drops "experimental".** On WSL 3.0.5, `--set-sparse` is still experimental, with
   open reports of host-space leaks ([#42179](https://github.com/microsoft/WSL/issues/42179)) and corruption when
   the host disk fills ([#41837](https://github.com/microsoft/WSL/issues/41837)). If both are fixed, sparse plus the
   weekly `fstrim` could replace `WslCompact`. Also watch [#42381](https://github.com/microsoft/WSL/issues/42381)
-  (ext4 stall on 3.0.5); the 2.7.14 installer stays on the WSL releases page for a rollback. Gate: a WSL release.
+  (ext4 stall on 3.0.5); the 2.7.14 installer stays on the WSL releases page for a rollback. Both sparse issues were
+  still open on 2026-12-21, and the 3.1.0 pre-release notes list no sparse fix. Gate: the next stable WSL release.
 - **Move games to a second SSD.** Games use about 195 GB of the 475 GB C: drive. The ANV15-51 has a free M.2 2280
   slot (PCIe Gen 3); 2 TB is safe, 4 TB is reported to work. Steam (Settings → Storage) and Battle.net can move
   installed games without re-downloading. Until then, uninstalling unplayed games frees the most space; the largest

@@ -1,0 +1,11 @@
+[Unit]
+Description=Write the dotfiles status file read by the Windows health check
+
+[Service]
+# Not oneshot: status.sh waits for boot to finish, and boot would wait for a oneshot service.
+Type=exec
+User=@USER@
+ExecStart=/bin/sh "@REPO@/arch/status.sh" --after-boot "@STATE_DIR@/arch-status.txt"
+
+[Install]
+WantedBy=multi-user.target

@@ -1,8 +1,9 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
 # Tests for the finding logic of windows/health-check.ps1: Select-LinkFindings, Get-LogFindings,
-# Get-TaskFindings, Get-PinnedWslNatNetwork, Get-WslNatFindings and Get-StaleVmFindings. Only these function definitions (and their
-# helpers) are loaded; the script body is not run.
+# Get-TaskFindings, Get-PinnedWslNatNetwork, Get-WslNatFindings, Get-StaleVmFindings, Get-CloneFindings,
+# Compare-CloneHead and Get-ArchStatusFindings. Only these function definitions (and their helpers) are loaded;
+# the script body is not run.
 
 BeforeAll {
     $scriptPath = Join-Path $PSScriptRoot '..\windows\health-check.ps1'
@@ -13,7 +14,8 @@ BeforeAll {
         Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] }
 
     foreach ($name in 'Limit-Text', 'Select-LinkFindings', 'Get-LogFindings', 'Get-TaskFindings',
-                     'Get-PinnedWslNatNetwork', 'Get-WslNatFindings', 'Get-StaleVmFindings') {
+                     'Get-PinnedWslNatNetwork', 'Get-WslNatFindings', 'Get-StaleVmFindings',
+                     'Get-CloneFindings', 'Compare-CloneHead', 'Get-ArchStatusFindings') {
         $def = $topLevel | Where-Object Name -eq $name | Select-Object -First 1
         if (-not $def) { throw "Function '$name' not found at top level of $scriptPath" }
         . ([scriptblock]::Create($def.Extent.Text))
@@ -286,5 +288,127 @@ Describe 'Get-StaleVmFindings' {
 
     It 'returns nothing when VirtualBox is not installed' {
         @(Get-StaleVmFindings 60 (Join-Path $TestDrive 'missing\VBoxManage.exe') $script:now) | Should -HaveCount 0
+    }
+}
+
+Describe 'Clone checks' {
+    BeforeAll {
+        function Invoke-Git { $out = & git -c user.name=t -c user.email=t@example.invalid @args 2>&1; if ($LASTEXITCODE) { throw "git $args`: $out" }; $out }
+        function Add-Commit([string]$Dir) { Invoke-Git -C $Dir commit --quiet --allow-empty -m ([guid]::NewGuid()) }
+    }
+    BeforeEach {
+        $root = Join-Path $TestDrive ([guid]::NewGuid())
+        $script:origin = Join-Path $root 'origin.git'; $script:clone = Join-Path $root 'clone'; $script:other = Join-Path $root 'other'
+        Invoke-Git init --quiet --bare -b main $script:origin
+        Invoke-Git init --quiet -b main $script:clone
+        Add-Commit $script:clone
+        Invoke-Git -C $script:clone remote add origin $script:origin
+        Invoke-Git -C $script:clone push --quiet -u origin main
+        Invoke-Git clone --quiet $script:origin $script:other
+    }
+
+    It 'returns nothing for a clean clone in step with origin' {
+        @(Get-CloneFindings $script:clone) | Should -HaveCount 0
+    }
+
+    It 'reports unpushed commits' {
+        Add-Commit $script:clone; Add-Commit $script:clone
+        @(Get-CloneFindings $script:clone) | Should -Be @('clone windows: 2 commit(s) ahead of origin/main')
+    }
+
+    It 'fetches, so it reports commits pushed from another clone' {
+        Add-Commit $script:other; Invoke-Git -C $script:other push --quiet origin main
+        @(Get-CloneFindings $script:clone) | Should -Be @('clone windows: 1 commit(s) behind origin/main')
+    }
+
+    It 'reports a diverged clone as ahead and behind' {
+        Add-Commit $script:other; Invoke-Git -C $script:other push --quiet origin main
+        Add-Commit $script:clone
+        @(Get-CloneFindings $script:clone) | Should -Be @(
+            'clone windows: 1 commit(s) ahead of origin/main', 'clone windows: 1 commit(s) behind origin/main')
+    }
+
+    It 'reports changed and untracked files' {
+        Set-Content (Join-Path $script:clone 'new.txt') 'x'
+        @(Get-CloneFindings $script:clone) | Should -Be @('clone windows: 1 uncommitted change(s)')
+    }
+
+    It 'reports a failed fetch and still compares with the last known origin/main' {
+        Add-Commit $script:clone
+        Remove-Item -LiteralPath $script:origin -Recurse -Force
+        $found = @(Get-CloneFindings $script:clone)
+        $found | Should -HaveCount 2
+        $found[0] | Should -BeLike 'clone windows: git fetch exited 128: *'
+        $found[1] | Should -Be 'clone windows: 1 commit(s) ahead of origin/main'
+    }
+
+    It 'compares a commit of another clone' {
+        $commit = Invoke-Git -C $script:clone rev-parse HEAD
+        @(Compare-CloneHead $script:clone $commit 'arch') | Should -HaveCount 0
+        Add-Commit $script:clone; Invoke-Git -C $script:clone push --quiet origin main
+        @(Compare-CloneHead $script:clone $commit 'arch') | Should -Be @('clone arch: 1 commit(s) behind origin/main')
+    }
+
+    It 'reports a commit that was never pushed' {
+        Add-Commit $script:other
+        $commit = Invoke-Git -C $script:other rev-parse HEAD
+        @(Compare-CloneHead $script:clone $commit 'arch') | Should -Be @("clone arch: HEAD $commit is not on origin/main; push it")
+    }
+}
+
+Describe 'Get-ArchStatusFindings' {
+    BeforeAll {
+        $script:nowOffset = [DateTimeOffset]'2026-12-20T12:00:00Z'
+        $script:epoch = $script:nowOffset.ToUnixTimeSeconds()
+        function Get-Findings([string[]]$Lines) {
+            $file = Join-Path $TestDrive 'arch-status.txt'
+            Set-Content -LiteralPath $file -Value $Lines
+            @(Get-ArchStatusFindings $file 'repo' -Now $script:nowOffset.LocalDateTime)
+        }
+        function New-Status([long]$Age = 0, [long]$TimerAge = 1, [string[]]$Extra = @(), [int]$LinkExit = 0, [int]$Dirty = 0) {
+            $written = $script:epoch - $Age * 86400
+            @("generated=$written", 'head=abc', "dirty=$Dirty", "timer=fstrim.timer $($written - $TimerAge * 86400)") + $Extra + "link_exit=$LinkExit"
+        }
+    }
+    BeforeEach { Mock Compare-CloneHead { } }
+
+    It 'returns nothing for a healthy status' {
+        Get-Findings (New-Status -Extra 'link=[current]   ~/.bashrc') | Should -HaveCount 0
+    }
+
+    It 'reports a missing file' {
+        @(Get-ArchStatusFindings (Join-Path $TestDrive 'none.txt') 'repo') | Should -BeLike 'arch: no status file;*'
+    }
+
+    It 'reports an incomplete file' -ForEach @(@{ Lines = @('') }, @{ Lines = @('generated=1', 'head=abc') }, @{ Lines = @('garbage') }) {
+        Get-Findings $Lines | Should -BeLike 'arch: status file * is incomplete'
+    }
+
+    It 'accepts a status 14 days old and reports one of 15' {
+        Get-Findings (New-Status -Age 14) | Should -HaveCount 0
+        Get-Findings (New-Status -Age 15) | Should -BeLike 'arch: status last written *, over 14 days ago'
+    }
+
+    It 'accepts a timer that ran 8 days before the status and reports one of 9' {
+        Get-Findings (New-Status -TimerAge 8) | Should -HaveCount 0
+        Get-Findings (New-Status -TimerAge 9) | Should -BeLike 'arch: fstrim.timer last ran *, over 8 days before the status'
+    }
+
+    It 'reports a timer that has never run' {
+        Get-Findings (New-Status -Extra 'timer=paccache.timer 0') | Should -Be 'arch: paccache.timer has never run'
+    }
+
+    It 'reports failed units, link drift and uncommitted changes' {
+        Get-Findings (New-Status -Dirty 3 -LinkExit 1 -Extra 'failed=a.service loaded failed failed A', 'failed=b.service loaded failed failed B',
+            'link=[current]   ~/.exrc', 'link=[would]     link ~/.vim -> x=y') | Should -Be @(
+            'arch: failed unit a.service loaded failed failed A'
+            'arch: failed unit b.service loaded failed failed B'
+            'arch links: [would]     link ~/.vim -> x=y'
+            'clone arch: 3 uncommitted change(s)')
+    }
+
+    It 'compares the HEAD of the Arch clone' {
+        Mock Compare-CloneHead { 'clone arch: 1 commit(s) behind origin/main' } -ParameterFilter { $Commit -eq 'abc' -and $Name -eq 'arch' }
+        Get-Findings (New-Status) | Should -Be 'clone arch: 1 commit(s) behind origin/main'
     }
 }
