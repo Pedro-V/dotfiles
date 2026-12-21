@@ -171,7 +171,7 @@ function Compare-CloneHead([string]$Path, [string]$Commit, [string]$Name) {
   if ($behind) { "clone ${Name}: $behind commit(s) behind origin/main" }
 }
 
-# Reads the file that arch/status.sh writes at every boot of the distro.
+# Reads the file that arch/status.sh writes at every boot of the distro and when HEAD of its clone moves.
 function Get-ArchStatusFindings([string]$File, [string]$Path, [int]$TimerDays = 8, [int]$StatusDays = 14,
                                 [datetime]$Now = (Get-Date)) {
   if (-not (Test-Path -LiteralPath $File)) {

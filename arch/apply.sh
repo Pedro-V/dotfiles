@@ -18,30 +18,32 @@ install_tree() {
   done
 }
 
-# Fills in dotfiles-status.service.in: the owner of this clone runs it, and it writes to the state folder of the
-# Windows user, which windows/health-check.ps1 reads.
+# Fills in dotfiles-status.{service,path}.in: the owner of this clone runs the service, and it writes to the state
+# folder of the Windows user, which windows/health-check.ps1 reads.
 install_status_service() {
   appdata=$(cd /mnt/c && /mnt/c/Windows/System32/cmd.exe /d /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r') || true
   case $appdata in
     ?:\\*) ;;
-    *) echo "skipped    dotfiles-status.service: could not read %LOCALAPPDATA% from Windows" >&2; return 0 ;;
+    *) echo "skipped    dotfiles-status: could not read %LOCALAPPDATA% from Windows" >&2; return 0 ;;
   esac
   state_dir=$(wslpath -u "$appdata")/dotfiles/state
   mkdir -p "$state_dir"
   unit=$(mktemp)
-  sed -e "s|@USER@|$(stat -c %U "$here")|" -e "s|@REPO@|$(dirname "$here")|" -e "s|@STATE_DIR@|$state_dir|" \
-    "$here/dotfiles-status.service.in" > "$unit"
-  dest=/etc/systemd/system/dotfiles-status.service
-  if cmp -s "$unit" "$dest"; then
-    echo "unchanged  $dest"
-  else
-    install -D -m 644 "$unit" "$dest"
-    echo "installed  $dest"
-  fi
+  for name in dotfiles-status.service dotfiles-status.path; do
+    sed -e "s|@USER@|$(stat -c %U "$here")|" -e "s|@REPO@|$(dirname "$here")|" -e "s|@STATE_DIR@|$state_dir|" \
+      "$here/$name.in" > "$unit"
+    dest=/etc/systemd/system/$name
+    if cmp -s "$unit" "$dest"; then
+      echo "unchanged  $dest"
+    else
+      install -D -m 644 "$unit" "$dest"
+      echo "installed  $dest"
+    fi
+  done
   rm -f "$unit"
   systemctl daemon-reload
-  systemctl enable dotfiles-status.service
-  systemctl restart dotfiles-status.service
+  systemctl enable dotfiles-status.service dotfiles-status.path
+  systemctl restart dotfiles-status.service dotfiles-status.path
 }
 
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }

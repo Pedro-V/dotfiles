@@ -1,5 +1,7 @@
 [Unit]
 Description=Write the dotfiles status file read by the Windows health check
+# A rebase moves HEAD many times in a few seconds.
+StartLimitIntervalSec=0
 
 [Service]
 # Not oneshot: status.sh waits for boot to finish, and boot would wait for a oneshot service.

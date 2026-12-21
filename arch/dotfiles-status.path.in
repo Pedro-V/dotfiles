@@ -1,0 +1,8 @@
+[Unit]
+Description=Update the dotfiles status file when HEAD of the clone moves
+
+[Path]
+PathChanged=@REPO@/.git/logs/HEAD
+
+[Install]
+WantedBy=multi-user.target
