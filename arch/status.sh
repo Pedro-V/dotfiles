@@ -25,9 +25,10 @@ write_status() {
     echo "generated=$(date +%s)"
     echo "head=$(git -C "$repo" rev-parse HEAD)"
     echo "dirty=$(git -C "$repo" status --porcelain | wc -l)"
-    # The timers that apply.sh enables; all run weekly. systemd creates a persistent timer's stamp when it first
-    # starts and touches it at each run.
-    for timer in fstrim.timer paccache.timer docker-image-prune.timer; do
+    # The timers that apply.sh enables or that root-wsl/ adjusts; each runs weekly or more often. man-db may not be
+    # installed. systemd creates a persistent timer's stamp when it first starts and touches it at each run.
+    for timer in fstrim.timer paccache.timer docker-image-prune.timer man-db.timer archlinux-keyring-wkd-sync.timer; do
+      systemctl cat "$timer" > /dev/null 2>&1 || continue
       echo "timer=$timer $(stat -c %Y "/var/lib/systemd/timers/stamp-$timer" 2>/dev/null || echo 0)"
     done
     systemctl list-units --failed --plain --no-legend | sed 's/^ */failed=/'
