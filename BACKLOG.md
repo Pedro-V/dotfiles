@@ -30,9 +30,6 @@
   laptop was on battery; its new settings have only had a manual start. `man-db.service` runs only on AC power and has
   not run since its timer was changed. Next: the task ran on or after 2026-12-27 with result 0, and
   `journalctl -u man-db` in Arch shows a finished run. Gate: on or after 2027-01-05.
-- **Delete the Moodle leftovers.** The user no longer uses Moodle, but WSL still has `~/moodle-vpl-staging` and its
-  Postgres and moodledata Docker volumes. `plugin-src-qtype` has 10 uncommitted changes. Next: show those changes and
-  the sizes, then delete the folder and the volumes. Gate: the user's approval.
 - **Install NVIDIA driver 621.47.** It has been downloaded since 2026-12-06 (3.92 GB) and the cleanup keeps it because
   621.40 is still installed. Installing it frees that space at the next weekly run. Gate: the user installs it.
 - **Run `link_maker.py` once on each other machine.** After pulling, `python link_maker.py` writes the
