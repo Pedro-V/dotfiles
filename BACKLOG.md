@@ -38,13 +38,6 @@
   installed games without re-downloading. Until then, uninstalling unplayed games frees the most space; the largest
   on 2026-12-01 were World of Warcraft (52 GB), LEGO Batman: Legacy of the Dark Knight (45 GB), Dispatch (23 GB)
   and Heroes of the Storm (15.5 GB). Gate: the user buys a drive, or picks games to remove.
-- **Rebuild `moodle-src` before using the VPL staging setup again.** WSL `~/moodle-vpl-staging/moodle-src/moodle`
-  (the Moodle tree bind-mounted at `/var/www/html`) was deleted on 2026-12-01, with its untracked `config.php` and
-  plugin copies; the Postgres and moodledata Docker volumes remain. Next: clone `moodle/moodle` at the release recorded
-  in the database (`mdl_config.release`), copy `plugin-src-vpl` to `mod/vpl` and `plugin-src-qtype` to
-  `question/type/vplquestion`, recreate `config.php` from the `db` service in `docker-compose.yml` (mode 644), and
-  remove the root-owned `vplharness_src` leftovers there (`sudo`; identical to the tracked copies). Then add these
-  steps to that repo's `NOTES.md`. Gate: the staging setup is needed.
 - **Check a real paste of `Copy-MarkdownAsHtml` in Teams and Outlook.** `2a700b0` puts an empty paragraph
   (`<p>&nbsp;</p>`) between blocks and escapes raw HTML; only the HTML output was tested (Pester). *Inference*:
   Teams keeps the empty paragraph, and Outlook may show a double gap because it also adds `<p>` margins. Next: paste
