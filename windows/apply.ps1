@@ -110,8 +110,10 @@ function Invoke-Nvidia {
   & "$here\nvidia-cache-clean.ps1"
   $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$here\nvidia-cache-clean.ps1`""
   $trg = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 3am
+  # Without these, Task Scheduler refuses to start it on battery and skips a run missed while the PC was asleep.
+  $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
   try {
-    Register-ScheduledTask -TaskName 'NvidiaCacheClean' -Action $act -Trigger $trg -RunLevel Highest -Force -EA Stop | Out-Null
+    Register-ScheduledTask -TaskName 'NvidiaCacheClean' -Action $act -Trigger $trg -Settings $set -RunLevel Highest -Force -EA Stop | Out-Null
     Write-Host "  scheduled weekly cleanup task 'NvidiaCacheClean'"
   } catch { Write-Host "  (couldn't register scheduled task: $($_.Exception.Message))" }
 }
