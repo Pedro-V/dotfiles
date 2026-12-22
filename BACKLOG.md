@@ -29,6 +29,12 @@
   long table cell of `windows/README.md`, and an exception in one check ends the whole run. Next: first make the
   runner turn an exception into a finding and go on; then move each check to `windows/checks/<name>.ps1` with a
   one-line summary that the README lists. Gate: none.
+- **Report disk encryption that is off or suspended.** Firmware and Windows updates can leave BitLocker suspended, and
+  nothing here would notice. Next: a health check finding when the Explorer shell property
+  `System.Volume.BitLockerProtection` of C: isn't 1, which needs no elevation, and when `UEFISecureBootEnabled` under
+  `HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State` isn't 1, with a Pester test for each. On 2026-12-22 the
+  property read 1 on a drive that `manage-bde` showed as fully encrypted with protection on; the value for a suspended
+  drive is still to be read. Gate: the split of `health-check.ps1` above.
 - **Confirm the first unattended runs of the changed jobs.** `NvidiaCacheClean` was refused on 2026-12-20 because the
   laptop was on battery; its new settings have only had a manual start. `man-db.service` runs only on AC power and has
   not run since its timer was changed. Next: the task ran on or after 2026-12-27 with result 0, and
