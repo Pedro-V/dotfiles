@@ -20,7 +20,13 @@ source, then run `link_maker.py` (or pass `--overwrite-all` to drop it). A `~/.g
 The shared `git/gitconfig` sets no `user.email` and sets `user.useConfigOnly`, so git refuses to commit in a clone
 that has no e-mail of its own. Give each clone its identity (`git config --local user.email ...`), or put a default
 `[user] email` in a machine's `~/.gitconfig.local` where every clone should use the same one. An empty `email =`
-there doesn't help: git then commits with an empty address.
+there doesn't help: git then commits with an empty address. `link_maker.py` warns when neither file sets a default.
+
+The shared `git/gitconfig` also scans what is staged for keys and tokens before every commit, with
+[gitleaks](https://github.com/gitleaks/gitleaks) and beside each repository's own hooks. It needs git 2.54 or later;
+an older git ignores it. A machine without gitleaks commits with a warning: install it with `arch/apply.sh`,
+`windows/apply.ps1 -Modules gitleaks`, or a package manager. For a false positive, put `gitleaks:allow` in a comment on
+that line.
 
 On Windows the PowerShell profile is a stub too: `link_maker.py` writes a one-line `Microsoft.PowerShell_profile.ps1`
 into the real Documents folder (read from the registry, often inside OneDrive, which does not sync symlinks reliably)
@@ -32,11 +38,8 @@ are linked file by file, because its `User` folder also holds VS Code's own stat
 the desktop-only entries (VS Code's files and `gui/i3`): VS Code connected through Remote - WSL reads the Windows
 settings.
 
-Tests: `python -m unittest test_link_maker` and, for the profile's helpers, the health check's findings,
+Tests: `python -m unittest test_link_maker test_git_hooks` (the second needs gitleaks) and, for the profile's helpers, the health check's findings,
 the scheduled scripts' shared `Write-Log` (`windows/log.ps1`), `wsl-compact.ps1` and `apply.ps1`'s WSL network parsing, `Invoke-Pester tests` (Pester 5, PowerShell 7). Dependabot keeps the CI workflow's actions current.
 
-**WARNING:** Some configurations depend on the environment. For example, [my `vimrc`](editor/vim/vimrc)
-uses [`minpac`](https://github.com/k-takata/minpac) as package manager. This depends on having
-the source tree of `minpac` in the appropriate place. Sometimes I look for a more robust
-configuration code. However this is not alway possible, or I simply don't have the
-knowledge. It may be helpful to clone the repo with `--recurse-submodules`.
+[My `vimrc`](editor/vim/vimrc) uses [`minpac`](https://github.com/k-takata/minpac) as package manager and clones it at
+the first start of Vim when it is missing.
