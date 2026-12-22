@@ -4,6 +4,9 @@
   hardware items. Next: move the games, HotS and router items and `notes/network.md` to a private repository
   (`my-stuff`), and decide whether to rewrite this repository's history, which keeps the old text. Recommended: move
   them now, and rewrite only if the details matter. Gate: the user's decision.
+- **Scan commits for secrets on every machine.** Nothing here stops a key or token from being committed. Next: a global
+  `pre-commit` hook that runs `gitleaks git --staged` and then the repository's own hook, because `core.hooksPath`
+  replaces it, with one test that commits a fake token and one that commits a clean file. Gate: none.
 - **Watch `ai-config` for drift too.** On 2026-12-21 its clone on this PC was 210 commits behind `origin/main`, last
   updated on 2026-12-01, so the skills and agent instructions in use here were 3 weeks old. Next: give
   `Get-CloneFindings` a list of clones (dotfiles and `ai-config`) and name the clone in each finding. Gate: none.
