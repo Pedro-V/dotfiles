@@ -1,14 +1,45 @@
 # Backlog
 
+- **Turn on GitHub's secret scanning and push protection for this repository.** Both are off (2026-12-22), and both are
+  free for public repositories. The gitleaks hook covers only machines that have gitleaks and git 2.54, and the CI scan
+  runs after a push is already public; push protection refuses the push itself. Next: enable both with `gh api`, then
+  read them back. Gate: the user's yes.
 - **Turn on Secure Boot on this PC.** It reads off (`UEFISecureBootEnabled` is 0 on 2026-12-22) while BitLocker protects
   C:, and the weekly health check reports it. Next: have the BitLocker recovery key at hand and suspend BitLocker for
   one restart (`manage-bde -protectors -disable C: -RebootCount 1`, elevated), since the change can make Windows ask for
   the key; then turn it on in the UEFI settings. If it is off on purpose, drop that part of
   `windows/checks/encryption.ps1`. Gate: the user restarts into the UEFI settings.
+- **Don't let a manual health check use up the weekly alert.** `health-check.ps1 -NoNotify` still writes the date of the
+  last check, so findings it only printed get no message box for 7 days, and `FAILED` log lines before it are never
+  reported. Next: write the date only when the findings were shown or there were none, with a test. Gate: none.
+- **Notice when the health check itself stops.** It watches the other tasks, but nothing watches it: if its task is
+  deleted or Windows blocks it, silence looks like "no findings". Next: the PowerShell profile prints one line when
+  `%LOCALAPPDATA%\dotfiles\state\health-check.txt` is missing or over 10 days old, with a Pester test. Gate: none.
+- **Stop `arch/apply.sh` from upgrading the whole system to add one package.** It runs `pacman -Syu` whenever a package in
+  its list is missing, so adding gitleaks upgraded the daily Arch distro unasked. Next: try
+  `pacman -S --needed` first, which is safe without a refresh, and use `-Syu` only when there is no package database;
+  if the first fails on an outdated database, stop and say to upgrade. Cover both paths in `tests/arch-apply.sh`.
+  Gate: none.
+- **Clean up `git/gitconfig`.** `diff.compactionHeuristic` no longer exists in git, `[ui "color"]` is not a setting git
+  reads (`color.ui` is, and is set too), and `safe.directory = /opt/flutter` is one machine's path in the shared file.
+  Next: delete the first two and move the third to `~/.gitconfig.local` where that folder exists. It exists neither on the
+  Windows PC nor in its Git Bash; the other machines are unchecked. Gate: none for the first two.
+- **Decide what to keep of the old desktop Linux setup.** `gui/`, `hardware/` and `languages/` were last changed in 2023,
+  over the repository's whole history; that doesn't show whether a machine still uses them. Next: delete or keep each,
+  then list every top-level folder in the root README, which names only some. Gate: the user says whether a Linux desktop
+  with i3 is still in use.
+- **Keep the gitleaks version in CI current.** `.github/workflows/tests.yml` pins a version and checksum that Dependabot
+  doesn't update, so its rules for new token types go stale. Next: check whether Dependabot can follow a
+  gitleaks action or image, and use that instead of the download. Gate: none.
+- **Split `windows/apply.ps1` like the health check.** Its nine modules share one file, and the tests have to cut functions
+  out of it. Next: one file per module in `windows/modules/`, dot-sourced by a short runner, with a test that the README
+  table matches. Gate: the next change to a module.
 - **Confirm the first unattended runs of the changed jobs.** `NvidiaCacheClean` was refused on 2026-12-20 because the
   laptop was on battery; its new settings have only had a manual start. `man-db.service` runs only on AC power and has
   not run since its timer was changed. Next: the task ran on or after 2026-12-27 with result 0, and
-  `journalctl -u man-db` in Arch shows a finished run. Gate: on or after 2027-01-05.
+  `journalctl -u man-db` in Arch shows a finished run. If man-db has none because
+  the laptop is rarely on AC power when Arch starts, the health check will report it from about 2027-01-06: then drop
+  `ConditionACPower` for it in `arch/root-wsl/`. Gate: on or after 2027-01-05.
 - **Install NVIDIA driver 621.47.** It has been downloaded since 2026-12-06 (3.92 GB) and the cleanup keeps it because
   621.40 is still installed. Installing it frees that space at the next weekly run. Gate: the user installs it.
 - **Run `link_maker.py` once on each other machine.** After pulling, `python link_maker.py` writes the Windows profile
