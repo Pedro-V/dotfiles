@@ -42,3 +42,37 @@ jobs:
           $config.Run.Exit = $true
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      REQUIRE_GITLEAKS: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          file=gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/$file"
+          echo "$GITLEAKS_SHA256  $file" | sha256sum --check
+          sudo tar -xzf "$file" -C /usr/local/bin gitleaks
+      - name: Test the pre-commit hook
+        run: python3 -m unittest -v test_git_hooks
+      - name: Scan the whole history
+        run: gitleaks git --redact --no-banner --verbose .
+
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh tests/arch-apply.sh
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck arch/*.sh tests/*.sh

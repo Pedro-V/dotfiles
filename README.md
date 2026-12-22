@@ -38,8 +38,11 @@ are linked file by file, because its `User` folder also holds VS Code's own stat
 the desktop-only entries (VS Code's files and `gui/i3`): VS Code connected through Remote - WSL reads the Windows
 settings.
 
-Tests: `python -m unittest test_link_maker test_git_hooks` (the second needs gitleaks) and, for the profile's helpers, the health check's findings,
-the scheduled scripts' shared `Write-Log` (`windows/log.ps1`), `wsl-compact.ps1` and `apply.ps1`'s WSL network parsing, `Invoke-Pester tests` (Pester 5, PowerShell 7). Dependabot keeps the CI workflow's actions current.
+Tests, all run by [CI](.github/workflows/tests.yml), whose actions Dependabot keeps current:
+
+- `python -m unittest test_link_maker test_git_hooks` (the second needs gitleaks)
+- `Invoke-Pester tests` for the Windows scripts and the PowerShell profile (Pester 5, PowerShell 7)
+- `sh tests/arch-apply.sh` for `arch/`, as root in a throwaway `archlinux` container only, and `shellcheck arch/*.sh tests/*.sh`
 
 [My `vimrc`](editor/vim/vimrc) uses [`minpac`](https://github.com/k-takata/minpac) as package manager and clones it at
 the first start of Vim when it is missing.
