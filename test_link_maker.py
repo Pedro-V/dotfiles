@@ -293,6 +293,34 @@ class VscodeFiles(Fixture):
         self.assertNotIn("editor/vscode", lm.LINKS)
 
 
+class MissingEmailWarning(Fixture):
+    def warned(self):
+        return self.reported(lm.warn_without_email, lm.Options())[1]
+
+    def test_warns_when_no_source_sets_an_email(self):
+        (self.repo / "git" / "gitconfig").write_text("[user]\n\tname = x\n\tuseConfigOnly = true\n", encoding="utf-8")
+        self.assertEqual(self.warned(), ["warn"])
+        (self.home / ".gitconfig.local").write_text("# email = commented@example.invalid\n[core]\n\temail = x\n",
+                                                    encoding="utf-8")
+        self.assertEqual(self.warned(), ["warn"])
+
+    def test_silent_when_the_local_file_sets_it(self):
+        (self.home / ".gitconfig.local").write_text("[user]\n\temail = t@example.invalid\n", encoding="utf-8")
+        self.assertEqual(self.warned(), [])
+
+    def test_silent_when_the_shared_file_sets_it(self):
+        (self.repo / "git" / "gitconfig").write_text("[user]\n\temail = t@example.invalid\n", encoding="utf-8")
+        self.assertEqual(self.warned(), [])
+
+    def test_an_empty_email_still_warns(self):
+        (self.home / ".gitconfig.local").write_text("[user]\n\temail =\n", encoding="utf-8")
+        self.assertEqual(self.warned(), ["warn"])
+
+    def test_silent_without_git(self):
+        with mock.patch.object(lm.subprocess, "run", side_effect=FileNotFoundError("git")):
+            self.assertEqual(self.warned(), [])
+
+
 class Wsl(unittest.TestCase):
     def detect(self, platform="linux", env=None, osrelease=None):
         def read_text(path, *args, **kwargs):
@@ -329,6 +357,7 @@ class Wsl(unittest.TestCase):
             mock.patch.object(lm, "resolve_dest", return_value=pathlib.Path("dest")),
             mock.patch.object(lm, "link_one", lambda origin, dest, opts: linked.append(origin) or True),
             mock.patch.object(lm, "generate_one", return_value=True),
+            mock.patch.object(lm, "warn_without_email"),
             mock.patch.object(lm, "report", lambda level, msg, opts: reports.append((level, msg))),
         ):
             self.assertEqual(lm.main(), 0)

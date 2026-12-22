@@ -39,6 +39,11 @@
 	compactionHeuristic = true
 [protocol]
 	version = 2
+# Scans what is staged for keys and tokens before each commit, in every repository. A hook defined here (git 2.54 or later)
+# runs beside the repository's own hooks; core.hooksPath would replace them.
+[hook "gitleaks"]
+	event = pre-commit
+	command = "if command -v gitleaks >/dev/null 2>&1; then gitleaks git --staged --redact --no-banner --verbose --log-level warn; else echo 'warning: gitleaks is not installed, so this commit was not scanned for secrets' >&2; fi"
 [init]
 	defaultBranch = main
 [safe]

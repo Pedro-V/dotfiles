@@ -10,6 +10,7 @@ import os
 import pathlib
 import shutil
 import stat
+import subprocess
 import sys
 from dataclasses import dataclass
 
@@ -96,9 +97,10 @@ STYLES = {
     "backup": "33",
     "restored": "33",
     "would": "36",
+    "warn": "33",
     "fail": "1;31",
 }
-STDERR_LEVELS = {"fail", "restored"}
+STDERR_LEVELS = {"fail", "restored", "warn"}
 TAG_WIDTH = max(len(level) for level in STYLES) + 3
 
 
@@ -433,6 +435,24 @@ def generate_one(dest: pathlib.Path, spec: Generated | tuple[str, ...], opts: Op
     return True
 
 
+def warn_without_email(opts: Options) -> None:
+    """git/gitconfig sets user.useConfigOnly, so git refuses to commit in a clone without an e-mail of its own
+    when no source of ~/.gitconfig sets a default."""
+    for source in GENERATED[".gitconfig"].sources:
+        path = source_path(source)
+        if not path.is_file():
+            continue
+        try:
+            found = subprocess.run(["git", "config", "--file", str(path), "--includes", "--get", "user.email"],
+                                   capture_output=True, text=True)
+        except OSError:
+            return  # no git, so nothing to commit with
+        if found.stdout.strip():
+            return
+    report("warn", "no default user.email: git refuses to commit in a clone that sets none. Run `git config --local "
+                   "user.email ...` in each clone, or set [user] email in ~/.gitconfig.local", opts)
+
+
 def parse_args() -> tuple[bool, Options]:
     parser = argparse.ArgumentParser(description="Dotfile link manager")
     parser.add_argument(
@@ -512,6 +532,7 @@ def main() -> int:
             continue
         if not generate_one(dest_path(dest_rel), spec, opts):
             failures += 1
+    warn_without_email(opts)
 
     if failures:
         report("fail", f"{failures} link(s) failed", opts)
