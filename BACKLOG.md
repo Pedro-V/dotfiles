@@ -1,9 +1,5 @@
 # Backlog
 
-- **Turn on GitHub's secret scanning and push protection for this repository.** Both are off (2026-12-22), and both are
-  free for public repositories. The gitleaks hook covers only machines that have gitleaks and git 2.54, and the CI scan
-  runs after a push is already public; push protection refuses the push itself. Next: enable both with `gh api`, then
-  read them back. Gate: the user's yes.
 - **Turn on Secure Boot on this PC.** It reads off (`UEFISecureBootEnabled` is 0 on 2026-12-22) while BitLocker protects
   C:, and the weekly health check reports it. Next: have the BitLocker recovery key at hand and suspend BitLocker for
   one restart (`manage-bde -protectors -disable C: -RebootCount 1`, elevated), since the change can make Windows ask for
