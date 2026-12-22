@@ -3,7 +3,7 @@
 #   generated=<epoch>   when the file was written
 #   head=<commit>       HEAD of this clone
 #   dirty=<count>       changed or untracked files in this clone
-#   timer=<unit> <epoch of its last run, or of when it was first enabled, or 0 if it never started>
+#   job=<unit> <epoch of its last success, or 0> <epoch since which successes are recorded, or 0 if they are not>
 #   failed=<unit>       one line per failed systemd unit
 #   link=<line>         output of link_maker.py --dry-run
 #   link_exit=<code>
@@ -25,11 +25,13 @@ write_status() {
     echo "generated=$(date +%s)"
     echo "head=$(git -C "$repo" rev-parse HEAD)"
     echo "dirty=$(git -C "$repo" status --porcelain | wc -l)"
-    # The timers that apply.sh enables or that root-wsl/ adjusts; each runs weekly or more often. man-db may not be
-    # installed. systemd creates a persistent timer's stamp when it first starts and touches it at each run.
-    for timer in fstrim.timer paccache.timer docker-image-prune.timer man-db.timer archlinux-keyring-wkd-sync.timer; do
-      systemctl cat "$timer" > /dev/null 2>&1 || continue
-      echo "timer=$timer $(stat -c %Y "/var/lib/systemd/timers/stamp-$timer" 2>/dev/null || echo 0)"
+    # The maintenance jobs that get a record-success.conf from root/; each runs weekly or more often. man-db may not
+    # be installed.
+    for job in fstrim paccache docker-image-prune man-db archlinux-keyring-wkd-sync; do
+      systemctl cat "$job.timer" > /dev/null 2>&1 || continue
+      succeeded=$(stat -c %Y "/var/lib/dotfiles/success/$job" 2>/dev/null || echo 0)
+      since=$(stat -c %Y "/etc/systemd/system/$job.service.d/record-success.conf" 2>/dev/null || echo 0)
+      echo "job=$job.service $succeeded $since"
     done
     systemctl list-units --failed --plain --no-legend | sed 's/^ */failed=/'
     code=0

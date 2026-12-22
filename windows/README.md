@@ -22,12 +22,31 @@ Every module is idempotent (safe to re-run). Some changes (WSL, search) fully ap
 | `nvidia` | Deletes NVIDIA App driver downloads (about 4 GB per driver) once that driver or a newer one is installed, now **and** weekly | ✅ if NVIDIA present |
 | `storage-sense` | Turns Storage Sense on, runs it weekly and empties Recycle Bin items older than 30 days (by default it only runs when the disk is nearly full) | ✅ any Win11 |
 | `wsl-compact` | Schedules `wsl-compact.ps1`: compacts the distro's disk file every 30 days, skipping days when a distro is running | ✅ WSL 3.0+ (`wsl --manage --compact`) |
-| `health-check` | Schedules `health-check.ps1`: weekly check that shows a desktop message when dotfiles links drift (`link_maker.py --dry-run`), a task log has a new `FAILED` line, the `NvidiaCacheClean` or `WslCompact` task last failed, WSL's NAT network differs from the `wsl` module's pin, a VirtualBox VM has been powered off for 60 days or more (`-VmIdleDays`; it is only reported, never deleted), the Windows or Arch clone is ahead of or behind `origin/main` or has uncommitted changes, or, in the Arch distro, its clone's links drift, systemd units failed, a maintenance timer has not run for 8 days, or its status file (written at each boot by [`arch/status.sh`](../arch/README.md)) is over 14 days old | ✅ any Win11 |
+| `health-check` | Schedules `health-check.ps1`: a weekly run of the [checks below](#health-checks) that shows a desktop message when one finds something | ✅ any Win11 |
+| `gitleaks` | Installs [gitleaks](https://github.com/gitleaks/gitleaks), which the pre-commit hook in [`git/gitconfig`](../git/gitconfig) runs | ✅ any machine w/ winget |
 | `firefox` | Installs `firefox-user.js` as `user.js` in the default profile: caps site storage at 10 GB, 2 GB per site. Sites granted persistent storage are exempt; block that permission per site (`Ctrl+I` → Permissions) | ✅ if Firefox present |
+
+A module that fails doesn't stop the others: `apply.ps1` lists the errors at the end and exits 1.
 
 Edit the config block at the top of `apply.ps1` (`$WslMemory`, `$DebloatAppx`, …) to taste.
 
 Scheduled tasks log what they delete, compact, skip or fail to `%LOCALAPPDATA%\dotfiles\logs\` (`nvidia-cache-clean.log`, `wsl-compact.log`, `health-check.log`).
+
+## Health checks
+Each is a file in `checks/`, and its first line is the text here. A check that throws is reported as a finding, and the others still run.
+
+| Check | Reports when |
+|---|---|
+| `links` | Dotfiles links drift from what link_maker.py would create. |
+| `logs` | A task log has a FAILED line since the last check. |
+| `tasks` | The NvidiaCacheClean or WslCompact task is missing or last failed. |
+| `wsl-nat` | WSL's NAT network differs from the range that apply.ps1 pins. |
+| `vms` | A VirtualBox VM has been powered off for 60 days or more (reported, never deleted). |
+| `encryption` | BitLocker protection of C: or Secure Boot is off or suspended. |
+| `clones` | The dotfiles or ai-config clone is ahead of or behind origin/main, or has uncommitted changes. |
+| `arch` | In the Arch distro: link drift, clone drift, failed units, or a maintenance job without a recent success. |
+
+The `arch` check reads the file that [`arch/status.sh`](../arch/README.md) writes at each boot, so it never starts the distro.
 
 ## Files
 | File | |
@@ -36,7 +55,8 @@ Scheduled tasks log what they delete, compact, skip or fail to `%LOCALAPPDATA%\d
 | `nvidia-cache-clean.ps1` | Standalone NVIDIA driver-download cleaner (also run by the weekly task; `-WhatIf` previews) |
 | `wsl-compact.ps1` | WSL disk compaction (run by the `WslCompact` task; `-Force` ignores the 30-day interval) |
 | `health-check.ps1` | Weekly health check (run daily by the `DotfilesHealthCheck` task; `-Force` ignores the 7-day interval, `-NoNotify` shows no message) |
-| `log.ps1` | `Write-Log`, dot-sourced by the three scheduled scripts: one stamped line per entry, the format the health check reads |
+| `checks/` | The health checks, one file each |
+| `log.ps1` | `Write-Log` and `Limit-Text`, dot-sourced by the three scheduled scripts: one stamped line per entry, the format the health check reads |
 | `firefox-user.js` | Firefox prefs installed by the `firefox` module |
 | `search-no-web-results.reg` | The search registry keys (imported by the `search` module) |
 | `revert.reg` | Undo the search tweak → stock Windows search |

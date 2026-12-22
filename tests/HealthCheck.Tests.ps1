@@ -1,24 +1,92 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
-# Tests for the finding logic of windows/health-check.ps1: Select-LinkFindings, Get-LogFindings,
-# Get-TaskFindings, Get-PinnedWslNatNetwork, Get-WslNatFindings, Get-StaleVmFindings, Get-CloneFindings,
-# Compare-CloneHead and Get-ArchStatusFindings. Only these function definitions (and their helpers) are loaded;
-# the script body is not run.
+# Tests for the checks in windows/checks/ and for how windows/health-check.ps1 runs them. The script body is not run:
+# only Invoke-Check and the $Checks table are taken from it.
 
 BeforeAll {
-    $scriptPath = Join-Path $PSScriptRoot '..\windows\health-check.ps1'
-    $tokens = $null; $errors = $null
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile(
-        (Resolve-Path $scriptPath).Path, [ref]$tokens, [ref]$errors)
-    $topLevel = $ast.EndBlock.Statements |
-        Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] }
+    $script:windowsDir = (Resolve-Path (Join-Path $PSScriptRoot '..\windows')).Path
+    . (Join-Path $script:windowsDir 'log.ps1')
+    foreach ($file in Get-ChildItem (Join-Path $script:windowsDir 'checks') -Filter '*.ps1') { . $file.FullName }
+    $script:runner = [System.Management.Automation.Language.Parser]::ParseFile(
+        (Join-Path $script:windowsDir 'health-check.ps1'), [ref]$null, [ref]$null).EndBlock.Statements
+    $def = $script:runner | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq 'Invoke-Check' }
+    . ([scriptblock]::Create($def.Extent.Text))
+}
 
-    foreach ($name in 'Limit-Text', 'Select-LinkFindings', 'Get-LogFindings', 'Get-TaskFindings',
-                     'Get-PinnedWslNatNetwork', 'Get-WslNatFindings', 'Get-StaleVmFindings',
-                     'Get-CloneFindings', 'Compare-CloneHead', 'Get-ArchStatusFindings') {
-        $def = $topLevel | Where-Object Name -eq $name | Select-Object -First 1
-        if (-not $def) { throw "Function '$name' not found at top level of $scriptPath" }
-        . ([scriptblock]::Create($def.Extent.Text))
+Describe 'Invoke-Check' {
+    BeforeAll { $ErrorActionPreference = 'Stop' }  # as in health-check.ps1
+
+    It 'returns the findings of a check' {
+        @(Invoke-Check 'a' { 'one'; 'two' }) | Should -Be @('one', 'two')
+    }
+
+    It 'returns nothing for a check without findings' {
+        @(Invoke-Check 'a' { }) | Should -HaveCount 0
+    }
+
+    It 'turns an exception into a finding after those already returned' {
+        @(Invoke-Check 'a' { 'one'; throw 'broken'; 'two' }) | Should -Be @('one', 'check a: stopped by an error: broken')
+    }
+
+    It 'turns a cmdlet error into a finding' {
+        @(Invoke-Check 'a' { Get-Item -LiteralPath (Join-Path $TestDrive 'missing') }) | Should -BeLike 'check a: stopped by an error: *missing*'
+    }
+}
+
+Describe 'windows/checks' {
+    BeforeAll {
+        $script:files = @(Get-ChildItem (Join-Path $script:windowsDir 'checks') -Filter '*.ps1')
+        $table = $script:runner | Where-Object { $_ -is [System.Management.Automation.Language.AssignmentStatementAst] -and "$($_.Left)" -eq '$Checks' }
+        $script:names = @($table.Find({ $args[0] -is [System.Management.Automation.Language.HashtableAst] }, $true).KeyValuePairs |
+            ForEach-Object { $_.Item1.Value })
+    }
+
+    It 'has one file for each check that health-check.ps1 runs' {
+        ($script:files.BaseName | Sort-Object) | Should -Be ($script:names | Sort-Object)
+    }
+
+    It 'has the first line of each file in windows/README.md' {
+        $readme = Get-Content (Join-Path $script:windowsDir 'README.md') -Encoding UTF8
+        foreach ($file in $script:files) {
+            $summary = (Get-Content $file.FullName -TotalCount 1) -replace '^# '
+            $readme | Should -Contain "| ``$($file.BaseName)`` | $summary |"
+        }
+    }
+
+    It 'is ASCII, which Windows PowerShell 5.1 needs' {
+        foreach ($file in $script:files) { Get-Content $file.FullName -Raw | Should -Not -Match '[^\x00-\x7F]' }
+    }
+}
+
+Describe 'Get-EncryptionFindings' {
+    BeforeEach {
+        $script:key = "TestRegistry:\$([guid]::NewGuid())"
+        New-Item -Path $script:key | Out-Null
+        Set-ItemProperty -LiteralPath $script:key -Name UEFISecureBootEnabled -Value 1
+        Mock Get-BitLockerProtection { 1 }
+    }
+
+    It 'returns nothing when BitLocker and Secure Boot are on' {
+        @(Get-EncryptionFindings $script:key) | Should -HaveCount 0
+    }
+
+    It 'reports BitLocker protection in any other state' -ForEach @(@{ State = 0 }, @{ State = 2 }, @{ State = 5 }) {
+        Mock Get-BitLockerProtection { $State }
+        @(Get-EncryptionFindings $script:key) | Should -BeLike "encryption: BitLocker protection of C: is off or suspended (state $State);*"
+    }
+
+    It 'reports a BitLocker state that cannot be read' {
+        Mock Get-BitLockerProtection { }
+        @(Get-EncryptionFindings $script:key) | Should -BeLike '*(state not readable)*'
+    }
+
+    It 'reports Secure Boot turned off' {
+        Set-ItemProperty -LiteralPath $script:key -Name UEFISecureBootEnabled -Value 0
+        @(Get-EncryptionFindings $script:key) | Should -Be @('encryption: Secure Boot is off; turn it on in the UEFI settings')
+    }
+
+    It 'reports a PC without Secure Boot' {
+        @(Get-EncryptionFindings "$script:key\missing") | Should -BeLike 'encryption: Secure Boot is off;*'
     }
 }
 
@@ -308,38 +376,42 @@ Describe 'Clone checks' {
     }
 
     It 'returns nothing for a clean clone in step with origin' {
-        @(Get-CloneFindings $script:clone) | Should -HaveCount 0
+        @(Get-CloneFindings $script:clone 'mine') | Should -HaveCount 0
+    }
+
+    It 'reports a missing clone' {
+        @(Get-CloneFindings "$script:clone-gone" 'mine') | Should -Be @("clone mine: not found at $script:clone-gone")
     }
 
     It 'reports unpushed commits' {
         Add-Commit $script:clone; Add-Commit $script:clone
-        @(Get-CloneFindings $script:clone) | Should -Be @('clone windows: 2 commit(s) ahead of origin/main')
+        @(Get-CloneFindings $script:clone 'mine') | Should -Be @('clone mine: 2 commit(s) ahead of origin/main')
     }
 
     It 'fetches, so it reports commits pushed from another clone' {
         Add-Commit $script:other; Invoke-Git -C $script:other push --quiet origin main
-        @(Get-CloneFindings $script:clone) | Should -Be @('clone windows: 1 commit(s) behind origin/main')
+        @(Get-CloneFindings $script:clone 'mine') | Should -Be @('clone mine: 1 commit(s) behind origin/main')
     }
 
     It 'reports a diverged clone as ahead and behind' {
         Add-Commit $script:other; Invoke-Git -C $script:other push --quiet origin main
         Add-Commit $script:clone
-        @(Get-CloneFindings $script:clone) | Should -Be @(
-            'clone windows: 1 commit(s) ahead of origin/main', 'clone windows: 1 commit(s) behind origin/main')
+        @(Get-CloneFindings $script:clone 'mine') | Should -Be @(
+            'clone mine: 1 commit(s) ahead of origin/main', 'clone mine: 1 commit(s) behind origin/main')
     }
 
     It 'reports changed and untracked files' {
         Set-Content (Join-Path $script:clone 'new.txt') 'x'
-        @(Get-CloneFindings $script:clone) | Should -Be @('clone windows: 1 uncommitted change(s)')
+        @(Get-CloneFindings $script:clone 'mine') | Should -Be @('clone mine: 1 uncommitted change(s)')
     }
 
     It 'reports a failed fetch and still compares with the last known origin/main' {
         Add-Commit $script:clone
         Remove-Item -LiteralPath $script:origin -Recurse -Force
-        $found = @(Get-CloneFindings $script:clone)
+        $found = @(Get-CloneFindings $script:clone 'mine')
         $found | Should -HaveCount 2
-        $found[0] | Should -BeLike 'clone windows: git fetch exited 128: *'
-        $found[1] | Should -Be 'clone windows: 1 commit(s) ahead of origin/main'
+        $found[0] | Should -BeLike 'clone mine: git fetch exited 128: *'
+        $found[1] | Should -Be 'clone mine: 1 commit(s) ahead of origin/main'
     }
 
     It 'compares a commit of another clone' {
@@ -365,9 +437,9 @@ Describe 'Get-ArchStatusFindings' {
             Set-Content -LiteralPath $file -Value $Lines
             @(Get-ArchStatusFindings $file 'repo' -Now $script:nowOffset.LocalDateTime)
         }
-        function New-Status([long]$Age = 0, [long]$TimerAge = 1, [string[]]$Extra = @(), [int]$LinkExit = 0, [int]$Dirty = 0) {
+        function New-Status([long]$Age = 0, [long]$SuccessAge = 1, [string[]]$Extra = @(), [int]$LinkExit = 0, [int]$Dirty = 0) {
             $written = $script:epoch - $Age * 86400
-            @("generated=$written", 'head=abc', "dirty=$Dirty", "timer=fstrim.timer $($written - $TimerAge * 86400)") + $Extra + "link_exit=$LinkExit"
+            @("generated=$written", 'head=abc', "dirty=$Dirty", "job=fstrim.service $($written - $SuccessAge * 86400) 1") + $Extra + "link_exit=$LinkExit"
         }
     }
     BeforeEach { Mock Compare-CloneHead { } }
@@ -389,13 +461,19 @@ Describe 'Get-ArchStatusFindings' {
         Get-Findings (New-Status -Age 15) | Should -BeLike 'arch: status last written *, over 14 days ago'
     }
 
-    It 'accepts a timer that ran 8 days before the status and reports one of 9' {
-        Get-Findings (New-Status -TimerAge 8) | Should -HaveCount 0
-        Get-Findings (New-Status -TimerAge 9) | Should -BeLike 'arch: fstrim.timer last ran *, over 8 days before the status'
+    It 'accepts a job that succeeded 15 days before the status and reports one of 16' {
+        Get-Findings (New-Status -SuccessAge 15) | Should -HaveCount 0
+        Get-Findings (New-Status -SuccessAge 16) | Should -BeLike 'arch: fstrim.service last succeeded *, over 15 days before the status'
     }
 
-    It 'reports a timer that has never run' {
-        Get-Findings (New-Status -Extra 'timer=paccache.timer 0') | Should -Be 'arch: paccache.timer has never run'
+    It 'gives a job without a success 15 days from when recording started' {
+        Get-Findings (New-Status -Extra "job=paccache.service 0 $($script:epoch - 15 * 86400)") | Should -HaveCount 0
+        Get-Findings (New-Status -Extra "job=paccache.service 0 $($script:epoch - 16 * 86400)") |
+            Should -BeLike 'arch: paccache.service has not succeeded since *, when recording started'
+    }
+
+    It 'reports a job whose successes are not recorded' {
+        Get-Findings (New-Status -Extra 'job=paccache.service 0 0') | Should -BeLike 'arch: successes of paccache.service are not recorded;*'
     }
 
     It 'reports failed units, link drift and uncommitted changes' {

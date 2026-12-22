@@ -1,4 +1,4 @@
-# Write-Log for the scheduled scripts (health-check.ps1, nvidia-cache-clean.ps1, wsl-compact.ps1).
+# Write-Log and Limit-Text for the scheduled scripts (health-check.ps1, nvidia-cache-clean.ps1, wsl-compact.ps1).
 # Dot-source it, then set $Log in the script to the log file's path.
 # NOTE: ASCII-only on purpose so it parses under Windows PowerShell 5.1 (used by scheduled tasks).
 
@@ -13,4 +13,8 @@ function Write-Log([string]$Message) {
   if ($WhatIfPreference) { return }
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Log) | Out-Null
   Add-Content -LiteralPath $Log -Value $line
+}
+
+function Limit-Text([string]$Text, [int]$Max = 240) {
+  if ($Text.Length -gt $Max) { $Text.Substring(0, $Max - 3) + '...' } else { $Text }
 }

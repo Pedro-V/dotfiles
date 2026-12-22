@@ -48,9 +48,10 @@ install_status_service() {
 
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }
 
-# pacman-contrib has paccache, diffutils has cmp; status.sh and link_maker.py need git and python. -Syu because a
+# pacman-contrib has paccache, diffutils has cmp; status.sh and link_maker.py need git and python, and the pre-commit
+# hook in git/gitconfig needs gitleaks. -Syu because a
 # fresh install has no package database yet, and Arch does not support refreshing it without upgrading.
-packages='pacman-contrib diffutils git python'
+packages='pacman-contrib diffutils git python gitleaks'
 # shellcheck disable=SC2086
 pacman -Q $packages > /dev/null 2>&1 || pacman -Syu --needed --noconfirm $packages
 
